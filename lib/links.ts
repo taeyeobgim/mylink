@@ -2,11 +2,12 @@ import {
   collection, 
   addDoc, 
   getDocs, 
-  onSnapshot, 
   updateDoc, 
   deleteDoc, 
   doc, 
-  increment 
+  increment,
+  query,
+  orderBy
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { LinkItem, DUMMY_LINKS } from '../data/links';
@@ -51,6 +52,38 @@ export function getFaviconUrl(targetUrl: string): string {
 }
 
 /**
+ * Firestore Timestamp / 문자열 / Date 객체를 표준 ISO 문자열로 변환
+ */
+export function parseCreatedAt(val: any): string {
+  if (!val) return new Date().toISOString();
+  if (typeof val?.toDate === 'function') {
+    return val.toDate().toISOString();
+  }
+  if (typeof val?.seconds === 'number') {
+    return new Date(val.seconds * 1000).toISOString();
+  }
+  if (val instanceof Date) {
+    return val.toISOString();
+  }
+  return String(val);
+}
+
+/**
+ * 타임스탬프 밀리초 추출 헬퍼 (최신순 내림차순 정렬용)
+ */
+export function getCreatedAtMillis(val: any): number {
+  if (!val) return 0;
+  if (typeof val?.toDate === 'function') {
+    return val.toDate().getTime();
+  }
+  if (typeof val?.seconds === 'number') {
+    return val.seconds * 1000;
+  }
+  const time = new Date(val).getTime();
+  return isNaN(time) ? 0 : time;
+}
+
+/**
  * 새로운 링크를 Firestore (users/anonymous/links)에 저장
  */
 export async function addLinkToFirestore(input: NewLinkInput): Promise<string> {
@@ -75,56 +108,21 @@ export async function addLinkToFirestore(input: NewLinkInput): Promise<string> {
 }
 
 /**
- * Firestore (users/anonymous/links) 실시간 구독 (onSnapshot)
- */
-export function subscribeToAnonymousLinks(
-  onUpdate: (links: LinkItem[]) => void,
-  onError?: (error: Error) => void
-) {
-  const linksCollectionRef = collection(db, 'users', 'anonymous', 'links');
-
-  return onSnapshot(
-    linksCollectionRef,
-    (snapshot) => {
-      const items: LinkItem[] = [];
-      snapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        items.push({
-          id: docSnap.id,
-          title: data.title || '제목 없음',
-          description: data.description || '',
-          url: data.url || '#',
-          category: data.category || '기타',
-          tags: Array.isArray(data.tags) ? data.tags : [],
-          favicon: data.favicon || undefined,
-          isFavorite: !!data.isFavorite,
-          createdAt: data.createdAt || new Date().toISOString(),
-          clicks: typeof data.clicks === 'number' ? data.clicks : 0,
-        });
-      });
-
-      // 최신 등록순으로 정렬
-      items.sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
-
-      onUpdate(items);
-    },
-    (err) => {
-      console.error('Firestore links subscription error:', err);
-      if (onError) onError(err);
-    }
-  );
-}
-
-/**
  * Firestore (users/anonymous/links) 단발성 데이터 조회 (getDocs)
+ * - createdAt 기준 최신순 정렬
  */
 export async function getAnonymousLinks(): Promise<LinkItem[]> {
   const linksCollectionRef = collection(db, 'users', 'anonymous', 'links');
-  const snapshot = await getDocs(linksCollectionRef);
-  const items: LinkItem[] = [];
+  const q = query(linksCollectionRef, orderBy('createdAt', 'desc'));
 
+  let snapshot;
+  try {
+    snapshot = await getDocs(q);
+  } catch {
+    snapshot = await getDocs(linksCollectionRef);
+  }
+
+  const items: LinkItem[] = [];
   snapshot.forEach((docSnap) => {
     const data = docSnap.data();
     items.push({
@@ -136,13 +134,14 @@ export async function getAnonymousLinks(): Promise<LinkItem[]> {
       tags: Array.isArray(data.tags) ? data.tags : [],
       favicon: data.favicon || undefined,
       isFavorite: !!data.isFavorite,
-      createdAt: data.createdAt || new Date().toISOString(),
+      createdAt: parseCreatedAt(data.createdAt),
       clicks: typeof data.clicks === 'number' ? data.clicks : 0,
     });
   });
 
+  // createdAt 기준 최신순 정렬
   items.sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    (a, b) => getCreatedAtMillis(b.createdAt) - getCreatedAtMillis(a.createdAt)
   );
 
   return items;

@@ -22,12 +22,13 @@ import {
   Database,
   Trash2,
   Loader2,
-  FolderPlus
+  FolderPlus,
+  RefreshCw
 } from 'lucide-react';
 import { DUMMY_LINKS, PROFILE_INFO, LinkItem } from '../data/links';
 import { 
   addLinkToFirestore, 
-  subscribeToAnonymousLinks, 
+  getAnonymousLinks, 
   incrementLinkClicks, 
   toggleLinkFavoriteInFirestore, 
   deleteLinkFromFirestore, 
@@ -53,10 +54,27 @@ function InstagramIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
+function formatCreatedAt(dateStr?: string): string {
+  if (!dateStr) return '';
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return '';
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const hours = String(d.getHours()).padStart(2, '0');
+    const minutes = String(d.getMinutes()).padStart(2, '0');
+    return `${year}.${month}.${day} ${hours}:${minutes}`;
+  } catch {
+    return '';
+  }
+}
+
 export default function MyLinkPage() {
-  // Firestore 실시간 데이터 및 로컬 상태
+  // Firestore 실시간 데이터 및 로딩/에러 상태
   const [firestoreLinks, setFirestoreLinks] = useState<LinkItem[]>([]);
   const [isFirestoreLoading, setIsFirestoreLoading] = useState<boolean>(true);
+  const [firestoreError, setFirestoreError] = useState<string | null>(null);
   const [isSeeding, setIsSeeding] = useState<boolean>(false);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -80,20 +98,26 @@ export default function MyLinkPage() {
   const [newTags, setNewTags] = useState('');
   const [newIsFavorite, setNewIsFavorite] = useState(false);
 
-  // 1. Firestore (users/anonymous/links) 실시간 구독
-  useEffect(() => {
-    const unsubscribe = subscribeToAnonymousLinks(
-      (items) => {
-        setFirestoreLinks(items);
-        setIsFirestoreLoading(false);
-      },
-      (error) => {
-        console.warn('Firestore subscription fallback:', error);
-        setIsFirestoreLoading(false);
-      }
-    );
+  // 1. Firestore (users/anonymous/links) 링크 불러오기 (createdAt 기준 최신순 정렬, 비실시간 단발성 조회)
+  const loadLinks = async (showLoadingSpinner = true) => {
+    if (showLoadingSpinner) {
+      setIsFirestoreLoading(true);
+    }
+    setFirestoreError(null);
+    try {
+      const items = await getAnonymousLinks();
+      setFirestoreLinks(items);
+    } catch (error: any) {
+      console.error('Firestore load links error:', error);
+      setFirestoreError(error.message || 'Firestore에서 데이터를 불러오지 못했습니다.');
+    } finally {
+      setIsFirestoreLoading(false);
+    }
+  };
 
-    return () => unsubscribe();
+  // 페이지 로드 시 Firestore에서 링크 1회 불러오기
+  useEffect(() => {
+    loadLinks(true);
   }, []);
 
   // 2. 2027년 2월 10일 전역 예정일 실시간 계산
@@ -113,16 +137,9 @@ export default function MyLinkPage() {
     }
   }, []);
 
-  // 3. 링크 목록 결합: Firestore 데이터가 우선 배치되며, Firestore에 없는 더미 데이터는 하단 유지
+  // 3. 링크 목록: Firestore (users/anonymous/links)에서 로드된 링크 목록 사용 (createdAt 기준 최신순 정렬)
   const links = useMemo(() => {
-    if (firestoreLinks.length === 0) {
-      return DUMMY_LINKS;
-    }
-    // Firestore에 등록된 링크와 URL/제목이 겹치지 않는 더미 링크만 하단에 보존
-    const filteredDummy = DUMMY_LINKS.filter(
-      (dummy) => !firestoreLinks.some((fl) => fl.url === dummy.url || fl.title === dummy.title)
-    );
-    return [...firestoreLinks, ...filteredDummy];
+    return firestoreLinks;
   }, [firestoreLinks]);
 
   // 카테고리 목록 추출
@@ -216,13 +233,15 @@ export default function MyLinkPage() {
 
     try {
       await deleteLinkFromFirestore(id);
+      // 링크 삭제 후 목록 갱신
+      await loadLinks(false);
       showToast('링크가 삭제되었습니다.');
     } catch (err: any) {
       showToast(`삭제 실패: ${err?.message || '오류 발생'}`);
     }
   };
 
-  // 새 링크 추가 제출 핸들러 (Firestore: users/anonymous/links 저장)
+  // 새 링크 추가 제출 핸들러 (Firestore: users/anonymous/links 저장 및 목록 갱신)
   const handleAddLinkSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) {
@@ -250,6 +269,9 @@ export default function MyLinkPage() {
         isFavorite: newIsFavorite,
       });
 
+      // 새 링크 추가 완료 후 Firestore에서 최신 목록 다시 불러와 갱신
+      await loadLinks(false);
+
       showToast('새 링크가 Firestore (users/anonymous/links)에 저장되었습니다! ✨');
       setNewTitle('');
       setNewUrl('');
@@ -268,10 +290,12 @@ export default function MyLinkPage() {
 
   // 기존 더미 데이터 Firestore로 일괄 시딩
   const handleSeedDummyData = async () => {
-    if (!confirm('더미 링크 6개를 Firestore(users/anonymous/links)로 일괄 복사하시겠습니까?')) return;
+    if (!confirm('더미 링크 6개를 Firestore(users/anonymous/links)로 등록하시겠습니까?')) return;
     setIsSeeding(true);
     try {
       const count = await seedDummyLinksToFirestore();
+      // 시딩 후 목록 갱신
+      await loadLinks(false);
       showToast(`${count}개의 링크가 Firestore로 저장되었습니다!`);
     } catch (err: any) {
       showToast(`시딩 실패: ${err?.message || '오류 발생'}`);
@@ -406,11 +430,9 @@ export default function MyLinkPage() {
                 <p className="text-[10px] text-slate-400 font-medium">진열된 링크</p>
                 <div className="flex items-center gap-1">
                   <p className="text-sm font-bold text-white">{links.length}개</p>
-                  {firestoreLinks.length > 0 && (
-                    <span className="text-[9px] px-1 bg-emerald-500/20 text-emerald-400 font-medium rounded border border-emerald-500/30">
-                      DB {firestoreLinks.length}
-                    </span>
-                  )}
+                  <span className="text-[9px] px-1 bg-emerald-500/20 text-emerald-400 font-medium rounded border border-emerald-500/30">
+                    Firestore
+                  </span>
                 </div>
               </div>
             </div>
@@ -439,7 +461,7 @@ export default function MyLinkPage() {
                 <div className="flex items-center gap-1.5">
                   <span className="text-xs font-bold text-white">Firestore 연동</span>
                   <span className="text-[9px] px-1.5 py-0.2 bg-emerald-500/20 text-emerald-400 rounded-full font-semibold border border-emerald-500/30">
-                    실시간
+                    최신순 정렬
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-400 font-mono truncate" title={ANONYMOUS_LINKS_COLLECTION}>
@@ -448,17 +470,34 @@ export default function MyLinkPage() {
               </div>
             </div>
 
-            <button
-              onClick={() => setIsAddModalOpen(true)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white rounded-xl text-xs font-bold shadow-md hover:shadow-emerald-500/20 transition-all hover:scale-102 shrink-0 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>새 링크 추가</span>
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                onClick={() => loadLinks(false)}
+                title="목록 새로고침"
+                className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white rounded-xl border border-slate-700 transition-colors cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isFirestoreLoading ? 'animate-spin text-emerald-400' : ''}`} />
+              </button>
+              <button
+                onClick={() => setIsAddModalOpen(true)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white rounded-xl text-xs font-bold shadow-md hover:shadow-emerald-500/20 transition-all hover:scale-102 shrink-0 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>새 링크 추가</span>
+              </button>
+            </div>
           </div>
 
+          {/* 에러 발생 시 알림 배너 */}
+          {firestoreError && (
+            <div className="bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2 flex items-center gap-2 text-xs text-rose-300">
+              <ShieldAlert className="w-4 h-4 shrink-0 text-rose-400" />
+              <span>{firestoreError}</span>
+            </div>
+          )}
+
           {/* Firestore 링크가 없을 때 더미 데이터 시딩 제안 배너 */}
-          {firestoreLinks.length === 0 && !isFirestoreLoading && (
+          {firestoreLinks.length === 0 && !isFirestoreLoading && !firestoreError && (
             <div className="bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[11px] text-slate-400">
               <span>💡 현재 Firestore에 저장된 링크가 없습니다.</span>
               <button
@@ -467,7 +506,7 @@ export default function MyLinkPage() {
                 className="text-emerald-400 hover:text-emerald-300 font-semibold underline underline-offset-2 shrink-0 disabled:opacity-50 flex items-center gap-1 cursor-pointer"
               >
                 {isSeeding && <Loader2 className="w-3 h-3 animate-spin" />}
-                <span>더미 데이터 Firestore로 복사</span>
+                <span>샘플 데이터 Firestore로 등록</span>
               </button>
             </div>
           )}
@@ -528,13 +567,57 @@ export default function MyLinkPage() {
           </div>
         </section>
 
-        {/* 링크 목록 진열 영역 (PRD 4.2 / 6.3 더미 데이터 + Firestore) */}
+        {/* 링크 목록 진열 영역 (Firestore: users/anonymous/links 실시간 최신순 정렬) */}
         <section className="w-full space-y-3 mb-8">
-          {filteredLinks.length === 0 ? (
-            <div className="bg-slate-800/50 rounded-2xl border border-dashed border-slate-700 p-8 text-center">
-              <Globe className="w-8 h-8 text-slate-500 mx-auto mb-2" />
-              <p className="text-sm font-medium text-slate-300">검색 조건에 맞는 링크가 없습니다.</p>
-              <p className="text-xs text-slate-500 mt-1">다른 검색어나 카테고리를 선택해보세요.</p>
+          {isFirestoreLoading ? (
+            <div className="space-y-3">
+              {[1, 2, 3].map((n) => (
+                <div key={n} className="bg-slate-800/60 rounded-2xl border border-slate-700/60 p-3.5 animate-pulse flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-slate-700/50 shrink-0" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-4 bg-slate-700/50 rounded w-1/3" />
+                    <div className="h-3 bg-slate-700/40 rounded w-2/3" />
+                    <div className="h-3 bg-slate-700/30 rounded w-1/4 mt-2" />
+                  </div>
+                </div>
+              ))}
+              <p className="text-center text-xs text-slate-400 flex items-center justify-center gap-1.5 pt-2">
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
+                <span>Firestore ({ANONYMOUS_LINKS_COLLECTION})에서 링크 불러오는 중...</span>
+              </p>
+            </div>
+          ) : filteredLinks.length === 0 ? (
+            <div className="bg-slate-800/50 rounded-2xl border border-dashed border-slate-700 p-8 text-center space-y-3">
+              <Globe className="w-8 h-8 text-slate-500 mx-auto" />
+              {searchQuery || selectedCategory !== '전체' || showOnlyFavorites ? (
+                <div>
+                  <p className="text-sm font-medium text-slate-300">검색 조건에 맞는 링크가 없습니다.</p>
+                  <p className="text-xs text-slate-500 mt-1">다른 검색어나 카테고리를 선택해보세요.</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-sm font-bold text-white">Firestore에 등록된 링크가 없습니다.</p>
+                  <p className="text-xs text-slate-400 font-mono">경로: {ANONYMOUS_LINKS_COLLECTION}</p>
+                  <p className="text-xs text-slate-500">새 링크를 추가하여 목록을 채워보세요.</p>
+                  <div className="flex items-center justify-center gap-2 pt-2">
+                    <button
+                      onClick={() => setIsAddModalOpen(true)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all shadow-md cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>새 링크 추가</span>
+                    </button>
+                    <button
+                      onClick={handleSeedDummyData}
+                      disabled={isSeeding}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded-xl text-xs font-medium transition-all disabled:opacity-50 cursor-pointer"
+                    >
+                      {isSeeding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Database className="w-3.5 h-3.5 text-emerald-400" />}
+                      <span>샘플 데이터 등록</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             filteredLinks.map((link) => {
@@ -608,9 +691,15 @@ export default function MyLinkPage() {
                         {link.description || link.url}
                       </p>
 
-                      {/* 태그 리스트 & 클릭 수 */}
+                      {/* 등록 일시(createdAt), 태그 리스트 & 클릭 수 */}
                       <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-700/60 text-[11px] text-slate-500">
-                        <div className="flex items-center gap-1 flex-wrap">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {link.createdAt && (
+                            <span className="text-[10px] text-slate-400 flex items-center gap-1 font-mono" title={`등록일시: ${link.createdAt}`}>
+                              <Clock className="w-3 h-3 text-emerald-400/80" />
+                              <span>{formatCreatedAt(link.createdAt)}</span>
+                            </span>
+                          )}
                           {link.tags.map((tag) => (
                             <span
                               key={tag}
