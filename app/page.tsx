@@ -16,9 +16,24 @@ import {
   Heart,
   Calendar,
   Clock,
-  ShieldAlert
+  ShieldAlert,
+  Plus,
+  X,
+  Database,
+  Trash2,
+  Loader2,
+  FolderPlus
 } from 'lucide-react';
 import { DUMMY_LINKS, PROFILE_INFO, LinkItem } from '../data/links';
+import { 
+  addLinkToFirestore, 
+  subscribeToAnonymousLinks, 
+  incrementLinkClicks, 
+  toggleLinkFavoriteInFirestore, 
+  deleteLinkFromFirestore, 
+  seedDummyLinksToFirestore,
+  ANONYMOUS_LINKS_COLLECTION
+} from '../lib/links';
 
 function GithubIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
@@ -39,7 +54,11 @@ function InstagramIcon({ className = "w-4 h-4" }: { className?: string }) {
 }
 
 export default function MyLinkPage() {
-  const [links, setLinks] = useState<LinkItem[]>(DUMMY_LINKS);
+  // Firestore 실시간 데이터 및 로컬 상태
+  const [firestoreLinks, setFirestoreLinks] = useState<LinkItem[]>([]);
+  const [isFirestoreLoading, setIsFirestoreLoading] = useState<boolean>(true);
+  const [isSeeding, setIsSeeding] = useState<boolean>(false);
+
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('전체');
   const [showOnlyFavorites, setShowOnlyFavorites] = useState(false);
@@ -51,8 +70,34 @@ export default function MyLinkPage() {
   const [likes, setLikes] = useState<number>(142);
   const [isLiked, setIsLiked] = useState<boolean>(false);
 
+  // 새 링크 추가 모달 상태
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [newTitle, setNewTitle] = useState('');
+  const [newUrl, setNewUrl] = useState('');
+  const [newCategory, setNewCategory] = useState('개발');
+  const [newDescription, setNewDescription] = useState('');
+  const [newTags, setNewTags] = useState('');
+  const [newIsFavorite, setNewIsFavorite] = useState(false);
+
+  // 1. Firestore (users/anonymous/links) 실시간 구독
   useEffect(() => {
-    // 2027년 2월 10일 전역 예정일 실시간 계산
+    const unsubscribe = subscribeToAnonymousLinks(
+      (items) => {
+        setFirestoreLinks(items);
+        setIsFirestoreLoading(false);
+      },
+      (error) => {
+        console.warn('Firestore subscription fallback:', error);
+        setIsFirestoreLoading(false);
+      }
+    );
+
+    return () => unsubscribe();
+  }, []);
+
+  // 2. 2027년 2월 10일 전역 예정일 실시간 계산
+  useEffect(() => {
     const targetDate = new Date(PROFILE_INFO.targetDate);
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -67,6 +112,18 @@ export default function MyLinkPage() {
       setDDay(`전역 +${Math.abs(diffDays)}일`);
     }
   }, []);
+
+  // 3. 링크 목록 결합: Firestore 데이터가 우선 배치되며, Firestore에 없는 더미 데이터는 하단 유지
+  const links = useMemo(() => {
+    if (firestoreLinks.length === 0) {
+      return DUMMY_LINKS;
+    }
+    // Firestore에 등록된 링크와 URL/제목이 겹치지 않는 더미 링크만 하단에 보존
+    const filteredDummy = DUMMY_LINKS.filter(
+      (dummy) => !firestoreLinks.some((fl) => fl.url === dummy.url || fl.title === dummy.title)
+    );
+    return [...firestoreLinks, ...filteredDummy];
+  }, [firestoreLinks]);
 
   // 카테고리 목록 추출
   const categories = useMemo(() => {
@@ -125,22 +182,102 @@ export default function MyLinkPage() {
     }
   };
 
+  // 링크 클릭 핸들러 (Firestore 문서인 경우 DB clicks 카운트 증가)
   const handleLinkClick = (id: number | string) => {
-    setLinks((prev) =>
+    if (typeof id === 'string') {
+      incrementLinkClicks(id);
+    }
+    setFirestoreLinks((prev) =>
       prev.map((item) =>
         item.id === id ? { ...item, clicks: (item.clicks || 0) + 1 } : item
       )
     );
   };
 
-  const toggleFavorite = (id: number | string, e: React.MouseEvent) => {
+  // 즐겨찾기 토글 (Firestore 문서인 경우 DB 업데이트)
+  const toggleFavorite = (id: number | string, currentFavorite: boolean, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    setLinks((prev) =>
+    if (typeof id === 'string') {
+      toggleLinkFavoriteInFirestore(id, currentFavorite);
+    }
+    setFirestoreLinks((prev) =>
       prev.map((item) =>
         item.id === id ? { ...item, isFavorite: !item.isFavorite } : item
       )
     );
+  };
+
+  // 링크 삭제 핸들러 (Firestore 문서인 경우)
+  const handleDeleteLink = async (id: string, title: string, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!confirm(`'${title}' 링크를 삭제하시겠습니까?`)) return;
+
+    try {
+      await deleteLinkFromFirestore(id);
+      showToast('링크가 삭제되었습니다.');
+    } catch (err: any) {
+      showToast(`삭제 실패: ${err?.message || '오류 발생'}`);
+    }
+  };
+
+  // 새 링크 추가 제출 핸들러 (Firestore: users/anonymous/links 저장)
+  const handleAddLinkSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTitle.trim()) {
+      showToast('링크 제목을 입력해주세요.');
+      return;
+    }
+    if (!newUrl.trim()) {
+      showToast('링크 URL 주소를 입력해주세요.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await addLinkToFirestore({
+        title: newTitle,
+        url: newUrl,
+        category: newCategory,
+        description: newDescription,
+        tags: newTags
+          ? newTags
+              .split(/[,#\s]+/)
+              .map((t) => t.trim())
+              .filter(Boolean)
+          : [],
+        isFavorite: newIsFavorite,
+      });
+
+      showToast('새 링크가 Firestore (users/anonymous/links)에 저장되었습니다! ✨');
+      setNewTitle('');
+      setNewUrl('');
+      setNewDescription('');
+      setNewCategory('개발');
+      setNewTags('');
+      setNewIsFavorite(false);
+      setIsAddModalOpen(false);
+    } catch (error: any) {
+      console.error('Failed to add link to Firestore:', error);
+      showToast(`저장 오류: ${error?.message || 'Firestore 저장에 실패했습니다.'}`);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // 기존 더미 데이터 Firestore로 일괄 시딩
+  const handleSeedDummyData = async () => {
+    if (!confirm('더미 링크 6개를 Firestore(users/anonymous/links)로 일괄 복사하시겠습니까?')) return;
+    setIsSeeding(true);
+    try {
+      const count = await seedDummyLinksToFirestore();
+      showToast(`${count}개의 링크가 Firestore로 저장되었습니다!`);
+    } catch (err: any) {
+      showToast(`시딩 실패: ${err?.message || '오류 발생'}`);
+    } finally {
+      setIsSeeding(false);
+    }
   };
 
   const totalClicks = useMemo(() => {
@@ -267,7 +404,14 @@ export default function MyLinkPage() {
               </div>
               <div className="text-left">
                 <p className="text-[10px] text-slate-400 font-medium">진열된 링크</p>
-                <p className="text-sm font-bold text-white">{links.length}개</p>
+                <div className="flex items-center gap-1">
+                  <p className="text-sm font-bold text-white">{links.length}개</p>
+                  {firestoreLinks.length > 0 && (
+                    <span className="text-[9px] px-1 bg-emerald-500/20 text-emerald-400 font-medium rounded border border-emerald-500/30">
+                      DB {firestoreLinks.length}
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
             <div className="bg-slate-800/80 backdrop-blur-sm border border-slate-700/80 rounded-xl p-2.5 flex items-center gap-2.5 shadow-sm">
@@ -281,6 +425,53 @@ export default function MyLinkPage() {
             </div>
           </div>
         </header>
+
+        {/* ============================================================ */}
+        {/* Firestore 마이그레이션 배너 및 새 링크 추가 액션 바 */}
+        {/* ============================================================ */}
+        <section className="w-full mb-3 space-y-2">
+          <div className="bg-slate-800/70 border border-slate-700/80 rounded-2xl p-3 flex items-center justify-between gap-2 shadow-sm">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 text-emerald-400">
+                <Database className="w-4 h-4" />
+              </div>
+              <div className="text-left min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-white">Firestore 연동</span>
+                  <span className="text-[9px] px-1.5 py-0.2 bg-emerald-500/20 text-emerald-400 rounded-full font-semibold border border-emerald-500/30">
+                    실시간
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400 font-mono truncate" title={ANONYMOUS_LINKS_COLLECTION}>
+                  path: {ANONYMOUS_LINKS_COLLECTION}
+                </p>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setIsAddModalOpen(true)}
+              className="inline-flex items-center gap-1 px-3 py-1.5 bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white rounded-xl text-xs font-bold shadow-md hover:shadow-emerald-500/20 transition-all hover:scale-102 shrink-0 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>새 링크 추가</span>
+            </button>
+          </div>
+
+          {/* Firestore 링크가 없을 때 더미 데이터 시딩 제안 배너 */}
+          {firestoreLinks.length === 0 && !isFirestoreLoading && (
+            <div className="bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+              <span>💡 현재 Firestore에 저장된 링크가 없습니다.</span>
+              <button
+                onClick={handleSeedDummyData}
+                disabled={isSeeding}
+                className="text-emerald-400 hover:text-emerald-300 font-semibold underline underline-offset-2 shrink-0 disabled:opacity-50 flex items-center gap-1 cursor-pointer"
+              >
+                {isSeeding && <Loader2 className="w-3 h-3 animate-spin" />}
+                <span>더미 데이터 Firestore로 복사</span>
+              </button>
+            </div>
+          )}
+        </section>
 
         {/* 컨트롤 패널: 검색 및 필터 */}
         <section className="w-full mb-4 space-y-2.5">
@@ -337,7 +528,7 @@ export default function MyLinkPage() {
           </div>
         </section>
 
-        {/* 링크 목록 진열 영역 (PRD 4.2 / 6.3 더미 데이터) */}
+        {/* 링크 목록 진열 영역 (PRD 4.2 / 6.3 더미 데이터 + Firestore) */}
         <section className="w-full space-y-3 mb-8">
           {filteredLinks.length === 0 ? (
             <div className="bg-slate-800/50 rounded-2xl border border-dashed border-slate-700 p-8 text-center">
@@ -346,96 +537,116 @@ export default function MyLinkPage() {
               <p className="text-xs text-slate-500 mt-1">다른 검색어나 카테고리를 선택해보세요.</p>
             </div>
           ) : (
-            filteredLinks.map((link) => (
-              <a
-                key={link.id}
-                href={link.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => handleLinkClick(link.id)}
-                className="group relative block bg-slate-800/80 hover:bg-slate-800 rounded-2xl border border-slate-700 hover:border-emerald-500/60 p-3.5 shadow-sm hover:shadow-lg hover:shadow-emerald-500/5 transition-all duration-200 hover:-translate-y-0.5"
-              >
-                <div className="flex items-start gap-3">
-                  {/* 파비콘/아이콘 컨테이너 */}
-                  <div className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-700/80 flex items-center justify-center shrink-0 overflow-hidden group-hover:scale-105 transition-transform p-1.5">
-                    {link.favicon ? (
-                      <img
-                        src={link.favicon}
-                        alt={link.title}
-                        className="w-full h-full object-contain"
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).style.display = 'none';
-                        }}
-                      />
-                    ) : (
-                      <Globe className="w-5 h-5 text-emerald-400" />
-                    )}
-                  </div>
+            filteredLinks.map((link) => {
+              const isFromFirestore = typeof link.id === 'string';
 
-                  {/* 링크 메타데이터 */}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-1">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="font-bold text-white text-sm truncate group-hover:text-emerald-400 transition-colors">
-                          {link.title}
-                        </span>
-                        <span className="text-[10px] font-medium bg-slate-900 text-emerald-400 px-1.5 py-0.5 rounded-md shrink-0 border border-slate-700">
-                          {link.category}
-                        </span>
-                      </div>
-
-                      {/* 즐겨찾기 토글 버튼 */}
-                      <button
-                        onClick={(e) => toggleFavorite(link.id, e)}
-                        className="p-1 text-slate-500 hover:text-amber-400 transition-colors"
-                        title={link.isFavorite ? '즐겨찾기 해제' : '즐겨찾기 추가'}
-                      >
-                        <Star className={`w-3.5 h-3.5 ${link.isFavorite ? 'fill-amber-400 text-amber-400' : ''}`} />
-                      </button>
+              return (
+                <a
+                  key={link.id}
+                  href={link.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => handleLinkClick(link.id)}
+                  className="group relative block bg-slate-800/80 hover:bg-slate-800 rounded-2xl border border-slate-700 hover:border-emerald-500/60 p-3.5 shadow-sm hover:shadow-lg hover:shadow-emerald-500/5 transition-all duration-200 hover:-translate-y-0.5"
+                >
+                  <div className="flex items-start gap-3">
+                    {/* 파비콘/아이콘 컨테이너 */}
+                    <div className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-700/80 flex items-center justify-center shrink-0 overflow-hidden group-hover:scale-105 transition-transform p-1.5">
+                      {link.favicon ? (
+                        <img
+                          src={link.favicon}
+                          alt={link.title}
+                          className="w-full h-full object-contain"
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).style.display = 'none';
+                          }}
+                        />
+                      ) : (
+                        <Globe className="w-5 h-5 text-emerald-400" />
+                      )}
                     </div>
 
-                    <p className="text-xs text-slate-400 line-clamp-1 mt-0.5">
-                      {link.description}
-                    </p>
-
-                    {/* 태그 리스트 & 클릭 수 */}
-                    <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-700/60 text-[11px] text-slate-500">
-                      <div className="flex items-center gap-1 flex-wrap">
-                        {link.tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="bg-slate-900/80 text-emerald-400/90 text-[10px] px-1.5 py-0.5 rounded font-normal border border-slate-700/50"
-                          >
-                            #{tag}
+                    {/* 링크 메타데이터 */}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-bold text-white text-sm truncate group-hover:text-emerald-400 transition-colors">
+                            {link.title}
                           </span>
-                        ))}
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        {link.clicks !== undefined && (
-                          <span className="text-[10px] text-slate-400 flex items-center gap-0.5">
-                            <TrendingUp className="w-2.5 h-2.5 text-emerald-400" />
-                            {link.clicks.toLocaleString()}
+                          <span className="text-[10px] font-medium bg-slate-900 text-emerald-400 px-1.5 py-0.5 rounded-md shrink-0 border border-slate-700">
+                            {link.category}
                           </span>
-                        )}
-                        <button
-                          onClick={(e) => handleCopy(link.url, link.id, e)}
-                          className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-700 transition-colors"
-                          title="URL 복사"
-                        >
-                          {copiedId === link.id ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-400" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
+                          {isFromFirestore && (
+                            <span className="text-[9px] font-semibold bg-emerald-500/15 text-emerald-300 px-1 rounded border border-emerald-500/30" title="Firestore 저장 링크">
+                              DB
+                            </span>
                           )}
-                        </button>
-                        <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all" />
+                        </div>
+
+                        {/* 우측 액션: 즐겨찾기 & Firestore 삭제 */}
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={(e) => toggleFavorite(link.id, link.isFavorite, e)}
+                            className="p-1 text-slate-500 hover:text-amber-400 transition-colors cursor-pointer"
+                            title={link.isFavorite ? '즐겨찾기 해제' : '즐겨찾기 추가'}
+                          >
+                            <Star className={`w-3.5 h-3.5 ${link.isFavorite ? 'fill-amber-400 text-amber-400' : ''}`} />
+                          </button>
+                          {isFromFirestore && (
+                            <button
+                              onClick={(e) => handleDeleteLink(link.id as string, link.title, e)}
+                              className="p-1 text-slate-500 hover:text-rose-400 transition-colors opacity-70 group-hover:opacity-100 cursor-pointer"
+                              title="Firestore에서 삭제"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <p className="text-xs text-slate-400 line-clamp-1 mt-0.5">
+                        {link.description || link.url}
+                      </p>
+
+                      {/* 태그 리스트 & 클릭 수 */}
+                      <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-700/60 text-[11px] text-slate-500">
+                        <div className="flex items-center gap-1 flex-wrap">
+                          {link.tags.map((tag) => (
+                            <span
+                              key={tag}
+                              className="bg-slate-900/80 text-emerald-400/90 text-[10px] px-1.5 py-0.5 rounded font-normal border border-slate-700/50"
+                            >
+                              #{tag}
+                            </span>
+                          ))}
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {link.clicks !== undefined && (
+                            <span className="text-[10px] text-slate-400 flex items-center gap-0.5">
+                              <TrendingUp className="w-2.5 h-2.5 text-emerald-400" />
+                              {link.clicks.toLocaleString()}
+                            </span>
+                          )}
+                          <button
+                            onClick={(e) => handleCopy(link.url, link.id, e)}
+                            className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-700 transition-colors cursor-pointer"
+                            title="URL 복사"
+                          >
+                            {copiedId === link.id ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all" />
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              </a>
-            ))
+                </a>
+              );
+            })
           )}
         </section>
 
@@ -456,6 +667,168 @@ export default function MyLinkPage() {
         </footer>
 
       </div>
+
+      {/* ============================================================== */}
+      {/* 새 링크 추가 모달 (Firestore: users/anonymous/links) */}
+      {/* ============================================================== */}
+      {isAddModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="relative w-full max-w-md bg-slate-900 border border-slate-700 rounded-3xl p-6 shadow-2xl space-y-4">
+            {/* 모달 헤더 */}
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                  <FolderPlus className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white">새 링크 추가</h3>
+                  <p className="text-[10px] text-slate-400 font-mono">저장 위치: {ANONYMOUS_LINKS_COLLECTION}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsAddModalOpen(false)}
+                className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* 입력 폼 */}
+            <form onSubmit={handleAddLinkSubmit} className="space-y-3.5 text-left text-xs">
+              {/* 링크 제목 */}
+              <div>
+                <label className="block text-slate-300 font-medium mb-1">
+                  링크 제목 <span className="text-emerald-400">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="예: 내 기술 블로그, 유튜브 채널"
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  className="w-full px-3.5 py-2 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder:text-slate-500"
+                />
+              </div>
+
+              {/* URL */}
+              <div>
+                <label className="block text-slate-300 font-medium mb-1">
+                  URL 주소 <span className="text-emerald-400">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="예: https://velog.io/@taeyeob 또는 github.com"
+                  value={newUrl}
+                  onChange={(e) => setNewUrl(e.target.value)}
+                  className="w-full px-3.5 py-2 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder:text-slate-500"
+                />
+              </div>
+
+              {/* 카테고리 */}
+              <div>
+                <label className="block text-slate-300 font-medium mb-1">
+                  카테고리
+                </label>
+                <div className="flex gap-2">
+                  <select
+                    value={newCategory}
+                    onChange={(e) => setNewCategory(e.target.value)}
+                    className="px-3 py-2 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  >
+                    <option value="개발">개발</option>
+                    <option value="검색">검색</option>
+                    <option value="생산성">생산성</option>
+                    <option value="디자인">디자인</option>
+                    <option value="미디어">미디어</option>
+                    <option value="소셜">소셜</option>
+                    <option value="기타">기타</option>
+                  </select>
+                  <input
+                    type="text"
+                    placeholder="직접 입력 (선택)"
+                    value={newCategory}
+                    onChange={(e) => setNewCategory(e.target.value)}
+                    className="flex-1 px-3 py-2 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder:text-slate-500"
+                  />
+                </div>
+              </div>
+
+              {/* 한 줄 설명 */}
+              <div>
+                <label className="block text-slate-300 font-medium mb-1">
+                  설명 (선택)
+                </label>
+                <input
+                  type="text"
+                  placeholder="예: 개인 프로젝트 및 공부 기록 공유"
+                  value={newDescription}
+                  onChange={(e) => setNewDescription(e.target.value)}
+                  className="w-full px-3.5 py-2 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder:text-slate-500"
+                />
+              </div>
+
+              {/* 태그 */}
+              <div>
+                <label className="block text-slate-300 font-medium mb-1">
+                  태그 (쉼표로 구분)
+                </label>
+                <input
+                  type="text"
+                  placeholder="예: 블로그, 일상, 포트폴리오"
+                  value={newTags}
+                  onChange={(e) => setNewTags(e.target.value)}
+                  className="w-full px-3.5 py-2 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder:text-slate-500"
+                />
+              </div>
+
+              {/* 즐겨찾기 토글 */}
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="checkbox"
+                  id="favorite-checkbox"
+                  checked={newIsFavorite}
+                  onChange={(e) => setNewIsFavorite(e.target.checked)}
+                  className="w-4 h-4 rounded text-emerald-500 bg-slate-800 border-slate-700 focus:ring-emerald-500 cursor-pointer"
+                />
+                <label htmlFor="favorite-checkbox" className="text-slate-300 font-medium cursor-pointer">
+                  즐겨찾기에 등록하기
+                </label>
+              </div>
+
+              {/* 모달 액션 버튼 */}
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setIsAddModalOpen(false)}
+                  disabled={isSubmitting}
+                  className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 transition-colors cursor-pointer"
+                >
+                  취소
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold transition-all hover:scale-102 cursor-pointer disabled:opacity-50"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Firestore 저장 중...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-4 h-4" />
+                      <span>Firestore에 저장</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
     </main>
   );
 }
