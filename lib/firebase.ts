@@ -1,5 +1,6 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { getAnalytics, isSupported, Analytics } from "firebase/analytics";
+import { getAuth, GoogleAuthProvider } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 
 // Firebase 설정값 (환경 변수에서 로드)
@@ -19,6 +20,10 @@ const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 // Cloud Firestore 인스턴스 초기화
 const db = getFirestore(app);
 
+// Firebase Authentication 및 Google Provider 초기화
+const auth = getAuth(app);
+const googleProvider = new GoogleAuthProvider();
+
 // SSR(서버 사이드 렌더링) 환경 크래시 방지: 브라우저 환경에서만 Analytics 초기화
 let analytics: Analytics | null = null;
 if (typeof window !== "undefined") {
@@ -29,4 +34,4 @@ if (typeof window !== "undefined") {
   });
 }
 
-export { app, analytics, db };
+export { app, analytics, db, auth, googleProvider };

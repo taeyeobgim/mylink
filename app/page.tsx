@@ -1,17 +1,18 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  Search, 
-  ExternalLink, 
-  Copy, 
-  Check, 
-  Star, 
-  Share2, 
-  Sparkles, 
-  TrendingUp, 
-  Globe, 
-  Layers, 
+import { useRouter } from 'next/navigation';
+import {
+  Search,
+  ExternalLink,
+  Copy,
+  Check,
+  Star,
+  Share2,
+  Sparkles,
+  TrendingUp,
+  Globe,
+  Layers,
   Mail,
   Heart,
   Calendar,
@@ -23,33 +24,64 @@ import {
   Trash2,
   Loader2,
   FolderPlus,
-  RefreshCw
+  RefreshCw,
+  Pencil,
+  Sun,
+  Moon,
+  CheckCircle2,
+  LogOut,
+  UserCheck,
 } from 'lucide-react';
-import { DUMMY_LINKS, PROFILE_INFO, LinkItem } from '../data/links';
-import { 
-  addLinkToFirestore, 
-  getAnonymousLinks, 
-  incrementLinkClicks, 
-  toggleLinkFavoriteInFirestore, 
-  deleteLinkFromFirestore, 
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  User,
+} from 'firebase/auth';
+import { PROFILE_INFO, LinkItem } from '../data/links';
+import { auth, googleProvider } from '../lib/firebase';
+import {
+  addLinkToFirestore,
+  getUserLinks,
+  incrementLinkClicks,
+  toggleLinkFavoriteInFirestore,
+  updateLinkInFirestore,
+  deleteLinkFromFirestore,
   seedDummyLinksToFirestore,
-  ANONYMOUS_LINKS_COLLECTION
+  getLinksCollectionPath,
 } from '../lib/links';
 
-function GithubIcon({ className = "w-4 h-4" }: { className?: string }) {
+function GoogleIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="currentColor">
-      <path fillRule="evenodd" clipRule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+      />
     </svg>
   );
 }
 
-function InstagramIcon({ className = "w-4 h-4" }: { className?: string }) {
+function GithubIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
-      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-      <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor">
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
+      />
     </svg>
   );
 }
@@ -71,7 +103,22 @@ function formatCreatedAt(dateStr?: string): string {
 }
 
 export default function MyLinkPage() {
-  // Firestore 실시간 데이터 및 로딩/에러 상태
+  const router = useRouter();
+
+  // 테마 (다크/라이트 모드)
+  const [isDark, setIsDark] = useState<boolean>(true);
+
+  // Firebase Auth 상태
+  const [user, setUser] = useState<User | null>(null);
+  const [isAuthLoading, setIsAuthLoading] = useState<boolean>(true);
+  const [isAuthActionLoading, setIsAuthActionLoading] = useState<boolean>(false);
+
+  const currentUid = user?.uid ?? null;
+  const currentCollectionPath = getLinksCollectionPath(currentUid);
+  const userDisplayName =
+    user?.displayName?.trim() || user?.email?.split('@')[0] || '사용자';
+
+  // Firestore 데이터 및 로딩/에러 상태
   const [firestoreLinks, setFirestoreLinks] = useState<LinkItem[]>([]);
   const [isFirestoreLoading, setIsFirestoreLoading] = useState<boolean>(true);
   const [firestoreError, setFirestoreError] = useState<string | null>(null);
@@ -83,7 +130,7 @@ export default function MyLinkPage() {
   const [copiedId, setCopiedId] = useState<number | string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // 실시간 전역 D-Day 및 응원 하트
+  // 전역 D-Day 및 응원 하트
   const [dDay, setDDay] = useState<string>('D-계산중');
   const [likes, setLikes] = useState<number>(142);
   const [isLiked, setIsLiked] = useState<boolean>(false);
@@ -98,14 +145,56 @@ export default function MyLinkPage() {
   const [newTags, setNewTags] = useState('');
   const [newIsFavorite, setNewIsFavorite] = useState(false);
 
-  // 1. Firestore (users/anonymous/links) 링크 불러오기 (createdAt 기준 최신순 정렬, 비실시간 단발성 조회)
-  const loadLinks = async (showLoadingSpinner = true) => {
+  // 인라인 링크 수정 상태
+  const [editingId, setEditingId] = useState<string | number | null>(null);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editUrl, setEditUrl] = useState('');
+  const [editCategory, setEditCategory] = useState('개발');
+  const [editDescription, setEditDescription] = useState('');
+  const [editTags, setEditTags] = useState('');
+  const [editIsFavorite, setEditIsFavorite] = useState(false);
+
+  // 삭제 확인 모달 상태
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  // 테마 토글 동기화
+  const toggleTheme = () => {
+    setIsDark((prev) => {
+      const next = !prev;
+      if (typeof document !== 'undefined') {
+        document.documentElement.classList.toggle('dark', next);
+      }
+      return next;
+    });
+  };
+
+  // 0. Firebase Auth 상태 감지 (onAuthStateChanged)
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setIsAuthLoading(false);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // 1. Firestore (users/{user.uid}/links) 링크 불러오기
+  const loadLinks = async (
+    showLoadingSpinner = true,
+    targetUid: string | null = currentUid
+  ) => {
+    if (!targetUid) {
+      setFirestoreLinks([]);
+      setIsFirestoreLoading(false);
+      return;
+    }
     if (showLoadingSpinner) {
       setIsFirestoreLoading(true);
     }
     setFirestoreError(null);
     try {
-      const items = await getAnonymousLinks();
+      const items = await getUserLinks(targetUid);
       setFirestoreLinks(items);
     } catch (error: any) {
       console.error('Firestore load links error:', error);
@@ -115,12 +204,26 @@ export default function MyLinkPage() {
     }
   };
 
-  // 페이지 로드 시 Firestore에서 링크 1회 불러오기
   useEffect(() => {
-    loadLinks(true);
-  }, []);
+    if (isAuthLoading) return;
+    setEditingId(null);
+    setDeleteTarget(null);
+    setIsAddModalOpen(false);
+    setSelectedCategory('전체');
+    setSearchQuery('');
+    setShowOnlyFavorites(false);
+    if (!currentUid) {
+      setFirestoreLinks([]);
+      setFirestoreError(null);
+      setIsFirestoreLoading(false);
+      router.replace('/login');
+      return;
+    }
+    loadLinks(true, currentUid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUid, isAuthLoading, router]);
 
-  // 2. 2027년 2월 10일 전역 예정일 실시간 계산
+  // 2. 2027년 2월 10일 전역 예정일 계산
   useEffect(() => {
     const targetDate = new Date(PROFILE_INFO.targetDate);
     const now = new Date();
@@ -137,7 +240,7 @@ export default function MyLinkPage() {
     }
   }, []);
 
-  // 3. 링크 목록: Firestore (users/anonymous/links)에서 로드된 링크 목록 사용 (createdAt 기준 최신순 정렬)
+  // 3. 링크 목록: Firestore (users/anonymous/links) 데이터 사용
   const links = useMemo(() => {
     return firestoreLinks;
   }, [firestoreLinks]);
@@ -167,7 +270,7 @@ export default function MyLinkPage() {
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 2500);
+    setTimeout(() => setToastMessage(null), 2600);
   };
 
   const handleLike = () => {
@@ -187,7 +290,7 @@ export default function MyLinkPage() {
     if (typeof window !== 'undefined') {
       navigator.clipboard.writeText(url);
       setCopiedId(id);
-      showToast('링크 주소가 복사되었습니다!');
+      showToast('링크가 복사되었습니다.');
       setTimeout(() => setCopiedId(null), 2000);
     }
   };
@@ -195,14 +298,52 @@ export default function MyLinkPage() {
   const handleShareProfile = () => {
     if (typeof window !== 'undefined') {
       navigator.clipboard.writeText(window.location.href);
-      showToast('프로필 공유 링크가 클립보드에 복사되었습니다.');
+      showToast('프로필 공유 링크가 복사되었습니다.');
     }
   };
 
-  // 링크 클릭 핸들러 (Firestore 문서인 경우 DB clicks 카운트 증가)
+  const handleGoogleLogin = async () => {
+    setIsAuthActionLoading(true);
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      const name =
+        result.user.displayName?.trim() ||
+        result.user.email?.split('@')[0] ||
+        '사용자';
+      showToast(`${name}님, 환영합니다!`);
+    } catch (error: any) {
+      if (
+        error?.code === 'auth/popup-closed-by-user' ||
+        error?.code === 'auth/cancelled-popup-request'
+      ) {
+        return;
+      }
+      console.error('Google login error:', error);
+      showToast(
+        `로그인 실패: ${error?.message || 'Google 로그인 중 오류가 발생했습니다.'}`
+      );
+    } finally {
+      setIsAuthActionLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    setIsAuthActionLoading(true);
+    try {
+      await signOut(auth);
+      showToast('로그아웃되었습니다.');
+    } catch (error: any) {
+      console.error('Logout error:', error);
+      showToast(`로그아웃 실패: ${error?.message || '오류가 발생했습니다.'}`);
+    } finally {
+      setIsAuthActionLoading(false);
+    }
+  };
+
+  // 링크 클릭 핸들러 (Firestore DB clicks 카운트 증가)
   const handleLinkClick = (id: number | string) => {
-    if (typeof id === 'string') {
-      incrementLinkClicks(id);
+    if (typeof id === 'string' && currentUid) {
+      incrementLinkClicks(id, currentUid);
     }
     setFirestoreLinks((prev) =>
       prev.map((item) =>
@@ -211,12 +352,12 @@ export default function MyLinkPage() {
     );
   };
 
-  // 즐겨찾기 토글 (Firestore 문서인 경우 DB 업데이트)
+  // 즐겨찾기 토글
   const toggleFavorite = (id: number | string, currentFavorite: boolean, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (typeof id === 'string') {
-      toggleLinkFavoriteInFirestore(id, currentFavorite);
+    if (typeof id === 'string' && currentUid) {
+      toggleLinkFavoriteInFirestore(id, currentFavorite, currentUid);
     }
     setFirestoreLinks((prev) =>
       prev.map((item) =>
@@ -225,54 +366,136 @@ export default function MyLinkPage() {
     );
   };
 
-  // 링크 삭제 핸들러 (Firestore 문서인 경우)
-  const handleDeleteLink = async (id: string, title: string, e: React.MouseEvent) => {
+  // 공통 입력 검증 및 태그 파싱 헬퍼 (추가/수정 동일 적용)
+  const validateLinkInput = (title: string, url: string): string | null => {
+    if (!title.trim()) {
+      return '링크 제목을 입력해주세요.';
+    }
+    if (!url.trim()) {
+      return '링크 URL 주소를 입력해주세요.';
+    }
+    return null;
+  };
+
+  const parseTagsInput = (rawTags: string): string[] => {
+    return rawTags
+      ? rawTags
+          .split(/[,#\s]+/)
+          .map((t) => t.trim())
+          .filter(Boolean)
+      : [];
+  };
+
+  // 인라인 수정 시작 핸들러
+  const startEditingLink = (link: LinkItem, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!confirm(`'${title}' 링크를 삭제하시겠습니까?`)) return;
+    setEditingId(link.id);
+    setEditTitle(link.title);
+    setEditUrl(link.url);
+    setEditCategory(link.category || '기타');
+    setEditDescription(link.description || '');
+    setEditTags(link.tags ? link.tags.join(', ') : '');
+    setEditIsFavorite(!!link.isFavorite);
+  };
 
+  // 인라인 수정 취소 핸들러
+  const cancelEditingLink = (e?: React.MouseEvent) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    setEditingId(null);
+  };
+
+  // 인라인 링크 수정 제출 핸들러 (Firestore: users/anonymous/links 업데이트 및 목록 갱신)
+  const handleEditLinkSubmit = async (e: React.FormEvent, id: string) => {
+    e.preventDefault();
+    const validationError = validateLinkInput(editTitle, editUrl);
+    if (validationError) {
+      showToast(validationError);
+      return;
+    }
+
+    setIsUpdating(true);
     try {
-      await deleteLinkFromFirestore(id);
-      // 링크 삭제 후 목록 갱신
+      await updateLinkInFirestore(
+        id,
+        {
+          title: editTitle,
+          url: editUrl,
+          category: editCategory,
+          description: editDescription,
+          tags: parseTagsInput(editTags),
+          isFavorite: editIsFavorite,
+        },
+        currentUid
+      );
+
       await loadLinks(false);
+      setEditingId(null);
+      showToast('링크가 수정되었습니다.');
+    } catch (error: any) {
+      console.error('Failed to update link in Firestore:', error);
+      showToast(`수정 오류: ${error?.message || 'Firestore 수정에 실패했습니다.'}`);
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  // 삭제 확인 모달 열기 핸들러
+  const openDeleteModal = (id: string, title: string, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDeleteTarget({ id, title });
+  };
+
+  // 삭제 확인 모달에서 최종 삭제 실행 핸들러 (Firestore 연동)
+  const confirmDeleteLink = async () => {
+    if (!deleteTarget) return;
+
+    setIsDeleting(true);
+    try {
+      await deleteLinkFromFirestore(deleteTarget.id, currentUid);
+      if (editingId === deleteTarget.id) {
+        setEditingId(null);
+      }
+      await loadLinks(false);
+      setDeleteTarget(null);
       showToast('링크가 삭제되었습니다.');
     } catch (err: any) {
       showToast(`삭제 실패: ${err?.message || '오류 발생'}`);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
   // 새 링크 추가 제출 핸들러 (Firestore: users/anonymous/links 저장 및 목록 갱신)
   const handleAddLinkSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle.trim()) {
-      showToast('링크 제목을 입력해주세요.');
-      return;
-    }
-    if (!newUrl.trim()) {
-      showToast('링크 URL 주소를 입력해주세요.');
+    const validationError = validateLinkInput(newTitle, newUrl);
+    if (validationError) {
+      showToast(validationError);
       return;
     }
 
     setIsSubmitting(true);
     try {
-      await addLinkToFirestore({
-        title: newTitle,
-        url: newUrl,
-        category: newCategory,
-        description: newDescription,
-        tags: newTags
-          ? newTags
-              .split(/[,#\s]+/)
-              .map((t) => t.trim())
-              .filter(Boolean)
-          : [],
-        isFavorite: newIsFavorite,
-      });
+      await addLinkToFirestore(
+        {
+          title: newTitle,
+          url: newUrl,
+          category: newCategory,
+          description: newDescription,
+          tags: parseTagsInput(newTags),
+          isFavorite: newIsFavorite,
+        },
+        currentUid
+      );
 
-      // 새 링크 추가 완료 후 Firestore에서 최신 목록 다시 불러와 갱신
       await loadLinks(false);
 
-      showToast('새 링크가 Firestore (users/anonymous/links)에 저장되었습니다! ✨');
+      showToast('새 링크가 저장되었습니다.');
       setNewTitle('');
       setNewUrl('');
       setNewDescription('');
@@ -290,15 +513,18 @@ export default function MyLinkPage() {
 
   // 기존 더미 데이터 Firestore로 일괄 시딩
   const handleSeedDummyData = async () => {
-    if (!confirm('더미 링크 6개를 Firestore(users/anonymous/links)로 등록하시겠습니까?')) return;
+    if (!currentUid) {
+      showToast('로그인 후 이용할 수 있습니다.');
+      return;
+    }
+    if (!confirm(`샘플 링크 6개를 Firestore(${currentCollectionPath})로 등록하시겠습니까?`)) return;
     setIsSeeding(true);
     try {
-      const count = await seedDummyLinksToFirestore();
-      // 시딩 후 목록 갱신
-      await loadLinks(false);
-      showToast(`${count}개의 링크가 Firestore로 저장되었습니다!`);
+      const count = await seedDummyLinksToFirestore(currentUid);
+      await loadLinks(false, currentUid);
+      showToast(`${count}개의 링크가 등록되었습니다.`);
     } catch (err: any) {
-      showToast(`시딩 실패: ${err?.message || '오류 발생'}`);
+      showToast(`등록 실패: ${err?.message || '오류 발생'}`);
     } finally {
       setIsSeeding(false);
     }
@@ -309,82 +535,154 @@ export default function MyLinkPage() {
   }, [links]);
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-slate-100 antialiased py-8 px-4 flex flex-col items-center selection:bg-emerald-500 selection:text-white">
-      {/* Toast Notification */}
+    <main className="min-h-screen bg-[var(--vds-bg)] text-[var(--vds-on-view1)] antialiased flex flex-col items-center transition-colors">
+      {/* Toast: 짙은 잉크 표면 Pill 캡슐 */}
       {toastMessage && (
-        <div className="fixed top-5 z-50 bg-emerald-500/90 backdrop-blur-md text-white px-5 py-2.5 rounded-full text-xs sm:text-sm font-semibold shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-top-3 duration-200 border border-emerald-400/40">
-          <Sparkles className="w-4 h-4 text-amber-200" />
+        <div className="fixed top-5 z-50 bg-[var(--vds-inverse-surface)] text-[var(--vds-on-inverse-surface)] px-4 py-2.5 rounded-full text-[13px] font-medium flex items-center gap-2 border border-[var(--vds-outline2)]">
+          <CheckCircle2 className="w-4 h-4 text-[var(--vds-primary)] shrink-0" />
           <span>{toastMessage}</span>
         </div>
       )}
 
-      {/* Main Container: PRD 4.5 모바일(380px~480px) 및 데스크톱 중앙 정렬 반응형 */}
-      <div className="w-full max-w-md flex flex-col items-center">
-        
-        {/* 상단 김태엽 프로필 영역 */}
-        <header className="w-full text-center flex flex-col items-center pt-2 pb-6">
-          
-          {/* 실시간 D-Day 뱃지 */}
-          <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-500/15 border border-emerald-500/30 rounded-full text-xs font-bold text-emerald-400 tracking-wider mb-4 shadow-sm">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+      {/* TopBar */}
+      <nav className="w-full border-b border-[var(--vds-outline1)] bg-[var(--vds-bg)] sticky top-0 z-30">
+        <div className="w-full max-w-md mx-auto px-4 h-14 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="w-2 h-2 rounded-full bg-[var(--vds-primary)] shrink-0" />
+            <span className="text-[15px] font-extrabold tracking-tight text-[var(--vds-on-view1)] whitespace-nowrap">
+              마이링크
+            </span>
+            <span className="hidden sm:inline text-[12px] font-medium text-[var(--vds-on-view3)] truncate">
+              {PROFILE_INFO.handle}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isAuthLoading ? (
+              <div className="min-h-[36px] px-2.5 rounded-[8px] border border-[var(--vds-outline1)] bg-[var(--vds-surface1)] inline-flex items-center justify-center">
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--vds-on-view3)]" />
+              </div>
+            ) : user ? (
+              <div className="flex items-center gap-1.5">
+                <span
+                  className="text-[12px] font-bold text-[var(--vds-on-view1)] truncate max-w-[84px]"
+                  title={`${userDisplayName}님`}
+                >
+                  {userDisplayName}님
+                </span>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  disabled={isAuthActionLoading}
+                  className="min-h-[36px] px-2.5 rounded-[8px] border border-[var(--vds-outline2)] bg-[var(--vds-surface1)] text-[12px] font-bold text-[var(--vds-on-view1)] hover:border-[var(--vds-primary)] inline-flex items-center gap-1 transition-colors whitespace-nowrap disabled:opacity-50 cursor-pointer"
+                >
+                  {isAuthActionLoading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <LogOut className="w-3.5 h-3.5" />
+                  )}
+                  <span>로그아웃</span>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleGoogleLogin}
+                disabled={isAuthActionLoading}
+                className="min-h-[36px] px-2.5 rounded-[8px] border border-[var(--vds-outline2)] bg-[var(--vds-surface1)] text-[12px] font-bold text-[var(--vds-on-view1)] hover:border-[var(--vds-primary)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-50 cursor-pointer"
+              >
+                {isAuthActionLoading ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <GoogleIcon className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>Google로 로그인</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label="테마 전환"
+              title={isDark ? '라이트 모드로 전환' : '다크 모드로 전환'}
+              className="min-h-[36px] min-w-[36px] px-2 rounded-[8px] bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-center transition-colors cursor-pointer"
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={handleShareProfile}
+              aria-label="프로필 공유"
+              title="프로필 공유"
+              className="min-h-[36px] px-2.5 rounded-[8px] border border-[var(--vds-outline2)] text-[12px] font-bold text-[var(--vds-on-view1)] hover:bg-[var(--vds-surface1)] inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">공유</span>
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      {/* Main Container: 모바일 퍼스트 중앙 정렬 */}
+      <div className="w-full max-w-md px-4 pt-6 pb-10 flex flex-col items-center">
+        {/* 상단 프로필 영역 */}
+        <header className="w-full text-center flex flex-col items-center pb-6">
+          {/* D-Day 뱃지 (Primary Container 틴트) */}
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[var(--vds-primary-container)] border border-[var(--vds-outline1)] rounded-full text-[12px] font-bold text-[var(--vds-on-view-primary)] mb-4">
             <Calendar className="w-3.5 h-3.5" />
             <span>전역 예정 {dDay} (2027.02.10)</span>
           </div>
 
-          {/* 프로필 아바타 (태엽 이니셜) */}
+          {/* 프로필 아바타 (원형 1:1 + Primary 링) */}
           <div className="relative mb-3">
-            <div className="w-24 h-24 rounded-full p-1 bg-gradient-to-tr from-emerald-500 via-teal-400 to-indigo-500 shadow-xl shadow-emerald-500/20">
-              <div className="w-full h-full rounded-full bg-slate-900 flex items-center justify-center text-2xl font-black text-white tracking-widest border-2 border-slate-800">
+            <div className="w-24 h-24 rounded-full p-[3px] bg-[var(--vds-primary)]">
+              <div className="w-full h-full rounded-full bg-[var(--vds-surface2)] flex items-center justify-center text-[22px] font-extrabold text-[var(--vds-on-view1)] tracking-wider border-2 border-[var(--vds-bg)]">
                 태엽
               </div>
             </div>
-            <span className="absolute bottom-1 right-1 bg-emerald-500 w-4 h-4 rounded-full border-2 border-slate-900 shadow-sm" title="복무 중 활성" />
+            <span
+              className="absolute bottom-1 right-1 bg-[var(--vds-success)] w-4 h-4 rounded-full border-2 border-[var(--vds-bg)]"
+              title="복무 중 활성"
+            />
           </div>
 
-          {/* 사용자 이름 및 핸들 */}
+          {/* 이름 및 핸들 */}
           <div className="flex items-center gap-1.5 mb-1">
-            <h1 className="text-2xl font-black text-white tracking-tight">{PROFILE_INFO.name}</h1>
-            <span className="text-xs bg-slate-800 text-emerald-400 font-semibold px-2 py-0.5 rounded-full border border-slate-700">
-              {PROFILE_INFO.handle}
-            </span>
+            <h1 className="text-[20px] font-extrabold text-[var(--vds-on-view1)] tracking-tight">
+              {PROFILE_INFO.name}
+            </h1>
           </div>
 
-          <p className="text-xs text-slate-400 font-medium mb-3">
+          <p className="text-[13px] font-medium text-[var(--vds-on-view2)] mb-3">
             {PROFILE_INFO.title}
           </p>
 
-          {/* 핵심 슬로건 배너 */}
-          <div className="w-full relative px-5 py-3.5 bg-slate-950/70 border border-slate-800 rounded-2xl shadow-inner mb-3 text-center">
-            <span className="absolute -top-2.5 left-4 text-emerald-400/30 text-xl font-serif">“</span>
-            <p className="text-lg font-black text-emerald-400 tracking-wide">
-              {PROFILE_INFO.slogan}
+          {/* 슬로건 Callout 카드 */}
+          <div className="w-full px-4 py-3.5 bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] rounded-[12px] mb-3 text-center">
+            <p className="text-[16px] font-extrabold text-[var(--vds-on-view-primary)] tracking-tight">
+              “{PROFILE_INFO.slogan}”
             </p>
-            <span className="absolute -bottom-3 right-4 text-emerald-400/30 text-xl font-serif">”</span>
-
-            {/* 전역 갈망 프로그레스 바 */}
-            <div className="mt-2.5 space-y-1 text-left">
-              <div className="flex justify-between text-[10px] text-slate-400 font-medium">
+            <div className="mt-2.5 space-y-1.5 text-left">
+              <div className="flex justify-between text-[12px] text-[var(--vds-on-view2)] font-medium">
                 <span>전역 갈망 지수</span>
-                <span className="text-emerald-400 font-bold">99.9%</span>
+                <span className="text-[var(--vds-on-view-primary)] font-bold">99.9%</span>
               </div>
-              <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
-                <div className="bg-gradient-to-r from-emerald-500 to-teal-400 h-2 rounded-full w-[99.9%] animate-pulse" />
+              <div className="w-full bg-[var(--vds-outline2)] rounded-full h-1.5 overflow-hidden">
+                <div className="bg-[var(--vds-primary)] h-1.5 rounded-full w-[99.9%]" />
               </div>
             </div>
           </div>
 
-          <p className="text-xs text-slate-400 px-2 leading-relaxed max-w-xs mb-4">
+          <p className="text-[13px] leading-[1.4] text-[var(--vds-on-view2)] px-2 max-w-xs mb-4">
             {PROFILE_INFO.bio}
           </p>
 
           {/* SNS 및 프로필 액션 바 */}
-          <div className="flex items-center gap-2 mb-4">
+          <div className="flex items-center gap-2 mb-5">
             <a
               href={PROFILE_INFO.socials.github}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="GitHub"
-              className="p-2.5 rounded-full bg-slate-800 text-slate-300 hover:text-white shadow-sm border border-slate-700 hover:border-slate-500 transition-all hover:scale-105"
+              className="min-h-[44px] min-w-[44px] rounded-full bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-center transition-colors"
               title="GitHub 프로필"
             >
               <GithubIcon className="w-4 h-4" />
@@ -392,159 +690,199 @@ export default function MyLinkPage() {
             <a
               href={`mailto:${PROFILE_INFO.socials.email}`}
               aria-label="Email"
-              className="p-2.5 rounded-full bg-slate-800 text-slate-300 hover:text-emerald-400 shadow-sm border border-slate-700 hover:border-emerald-500/50 transition-all hover:scale-105"
+              className="min-h-[44px] min-w-[44px] rounded-full bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-center transition-colors"
               title="이메일 보내기"
             >
               <Mail className="w-4 h-4" />
             </a>
             <button
+              type="button"
               onClick={handleLike}
               aria-label="전역 응원"
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-bold transition-all hover:scale-105 cursor-pointer ${
+              className={`min-h-[44px] flex items-center gap-1.5 px-4 rounded-full border text-[13px] font-bold transition-colors cursor-pointer ${
                 isLiked
-                  ? 'bg-rose-500/20 border-rose-500 text-rose-400 shadow-rose-500/20'
-                  : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-rose-400 hover:border-rose-500/50'
+                  ? 'bg-[var(--vds-primary-container)] border-[var(--vds-primary)] text-[var(--vds-on-view-primary)]'
+                  : 'bg-[var(--vds-surface1)] border-[var(--vds-outline1)] text-[var(--vds-on-view1)] hover:border-[var(--vds-outline2)]'
               }`}
               title="전역 응원하기"
             >
-              <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-rose-500 text-rose-500' : ''}`} />
+              <Heart className={`w-4 h-4 ${isLiked ? 'fill-current' : ''}`} />
               <span>전역 응원 {likes}</span>
-            </button>
-            <button
-              onClick={handleShareProfile}
-              aria-label="프로필 공유"
-              className="p-2.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-all hover:scale-105"
-              title="프로필 주소 복사"
-            >
-              <Share2 className="w-4 h-4" />
             </button>
           </div>
 
-          {/* 통계 요약 카드 (PRD 4.4) */}
-          <div className="w-full grid grid-cols-2 gap-2 px-1">
-            <div className="bg-slate-800/80 backdrop-blur-sm border border-slate-700/80 rounded-xl p-2.5 flex items-center gap-2.5 shadow-sm">
-              <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400">
-                <Layers className="w-4 h-4" />
+          {/* 통계 요약 카드 (2열 헤어라인 카드 - 로그인 시 표시) */}
+          {user && (
+            <div className="w-full grid grid-cols-2 gap-2.5">
+              <div className="bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] rounded-[12px] p-3 flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-[8px] bg-[var(--vds-primary-container)] text-[var(--vds-on-view-primary)] flex items-center justify-center shrink-0">
+                  <Layers className="w-4 h-4" />
+                </div>
+                <div className="text-left min-w-0">
+                  <p className="text-[12px] text-[var(--vds-on-view2)] font-medium">진열된 링크</p>
+                  <p className="text-[15px] font-bold text-[var(--vds-on-view1)]">{links.length}개</p>
+                </div>
               </div>
-              <div className="text-left">
-                <p className="text-[10px] text-slate-400 font-medium">진열된 링크</p>
-                <div className="flex items-center gap-1">
-                  <p className="text-sm font-bold text-white">{links.length}개</p>
-                  <span className="text-[9px] px-1 bg-emerald-500/20 text-emerald-400 font-medium rounded border border-emerald-500/30">
-                    Firestore
-                  </span>
+              <div className="bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] rounded-[12px] p-3 flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-[8px] bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] flex items-center justify-center shrink-0">
+                  <TrendingUp className="w-4 h-4" />
+                </div>
+                <div className="text-left min-w-0">
+                  <p className="text-[12px] text-[var(--vds-on-view2)] font-medium">총 누적 클릭수</p>
+                  <p className="text-[15px] font-bold text-[var(--vds-on-view1)]">
+                    {totalClicks.toLocaleString()}회
+                  </p>
                 </div>
               </div>
             </div>
-            <div className="bg-slate-800/80 backdrop-blur-sm border border-slate-700/80 rounded-xl p-2.5 flex items-center gap-2.5 shadow-sm">
-              <div className="p-2 rounded-lg bg-teal-500/10 text-teal-400">
-                <TrendingUp className="w-4 h-4" />
-              </div>
-              <div className="text-left">
-                <p className="text-[10px] text-slate-400 font-medium">총 누적 클릭수</p>
-                <p className="text-sm font-bold text-white">{totalClicks.toLocaleString()}회</p>
-              </div>
-            </div>
-          </div>
+          )}
         </header>
 
-        {/* ============================================================ */}
-        {/* Firestore 마이그레이션 배너 및 새 링크 추가 액션 바 */}
-        {/* ============================================================ */}
-        <section className="w-full mb-3 space-y-2">
-          <div className="bg-slate-800/70 border border-slate-700/80 rounded-2xl p-3 flex items-center justify-between gap-2 shadow-sm">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 text-emerald-400">
+        {isAuthLoading || !user ? (
+          <section className="w-full mb-8 bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] rounded-[12px] p-8 text-center">
+            <Loader2 className="w-6 h-6 animate-spin text-[var(--vds-primary)] mx-auto mb-2.5" />
+            <p className="text-[13px] font-medium text-[var(--vds-on-view2)]">
+              {isAuthLoading
+                ? '로그인 상태를 확인하는 중입니다...'
+                : '로그인 안내 페이지로 이동하는 중입니다...'}
+            </p>
+          </section>
+        ) : (
+          <>
+            {/* 로그인 사용자 정보 & 개인화 마이페이지 카드 */}
+            <section className="w-full mb-4">
+              <div className="bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] rounded-[12px] p-3.5 flex items-center gap-3">
+                {user.photoURL ? (
+                  <img
+                    src={user.photoURL}
+                    alt={`${userDisplayName} 프로필`}
+                    referrerPolicy="no-referrer"
+                    className="w-11 h-11 rounded-full object-cover border border-[var(--vds-outline2)] shrink-0"
+                  />
+                ) : (
+                  <div className="w-11 h-11 rounded-full bg-[var(--vds-primary-container)] text-[var(--vds-on-view-primary)] border border-[var(--vds-outline1)] flex items-center justify-center text-[15px] font-extrabold shrink-0">
+                    {userDisplayName.slice(0, 1).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1 text-left space-y-0.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[14px] font-extrabold text-[var(--vds-on-view1)] truncate">
+                      {userDisplayName}님의 마이페이지
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--vds-primary-container)] text-[var(--vds-on-view-primary)]">
+                      <UserCheck className="w-3 h-3" />
+                      <span>개인화 연결됨</span>
+                    </span>
+                  </div>
+                  {user.email && (
+                    <p className="text-[12px] text-[var(--vds-on-view2)] truncate">
+                      {user.email}
+                    </p>
+                  )}
+                  <p
+                    className="text-[11px] text-[var(--vds-on-view3)] font-mono truncate"
+                    title={currentCollectionPath}
+                  >
+                    경로: {currentCollectionPath}
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            {/* Firestore 관리 바 & Primary CTA */}
+        <section className="w-full mb-4 space-y-2">
+          <div className="bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] rounded-[12px] p-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-[8px] bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] flex items-center justify-center shrink-0 text-[var(--vds-on-view-primary)]">
                 <Database className="w-4 h-4" />
               </div>
               <div className="text-left min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-white">Firestore 연동</span>
-                  <span className="text-[9px] px-1.5 py-0.2 bg-emerald-500/20 text-emerald-400 rounded-full font-semibold border border-emerald-500/30">
-                    최신순 정렬
+                  <span className="text-[13px] font-bold text-[var(--vds-on-view1)]">
+                    링크 관리
+                  </span>
+                  <span className="text-[11px] px-2 py-0.5 bg-[var(--vds-primary-container)] text-[var(--vds-on-view-primary)] rounded-full font-bold">
+                    최신순
                   </span>
                 </div>
-                <p className="text-[10px] text-slate-400 font-mono truncate" title={ANONYMOUS_LINKS_COLLECTION}>
-                  path: {ANONYMOUS_LINKS_COLLECTION}
+                <p
+                  className="text-[11px] text-[var(--vds-on-view3)] font-mono truncate"
+                  title={currentCollectionPath}
+                >
+                  {currentCollectionPath}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
               <button
+                type="button"
                 onClick={() => loadLinks(false)}
                 title="목록 새로고침"
-                className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white rounded-xl border border-slate-700 transition-colors cursor-pointer"
+                aria-label="목록 새로고침"
+                className="min-h-[44px] min-w-[44px] bg-[var(--vds-surface1)] hover:border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] border border-[var(--vds-outline1)] flex items-center justify-center transition-colors cursor-pointer"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${isFirestoreLoading ? 'animate-spin text-emerald-400' : ''}`} />
+                <RefreshCw
+                  className={`w-4 h-4 ${
+                    isFirestoreLoading ? 'animate-spin text-[var(--vds-primary)]' : ''
+                  }`}
+                />
               </button>
               <button
+                type="button"
                 onClick={() => setIsAddModalOpen(true)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white rounded-xl text-xs font-bold shadow-md hover:shadow-emerald-500/20 transition-all hover:scale-102 shrink-0 cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 bg-[var(--vds-primary)] hover:bg-[var(--vds-primary-hover)] text-[var(--vds-on-primary)] rounded-[8px] text-[13px] font-bold transition-colors shrink-0 cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-4 h-4" />
                 <span>새 링크 추가</span>
               </button>
             </div>
           </div>
 
-          {/* 에러 발생 시 알림 배너 */}
+          {/* 에러 Callout */}
           {firestoreError && (
-            <div className="bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2 flex items-center gap-2 text-xs text-rose-300">
-              <ShieldAlert className="w-4 h-4 shrink-0 text-rose-400" />
+            <div className="bg-[var(--vds-error-container)] border border-[var(--vds-error)]/30 rounded-[8px] px-3 py-2.5 flex items-center gap-2 text-[12px] font-medium text-[var(--vds-error)]">
+              <ShieldAlert className="w-4 h-4 shrink-0" />
               <span>{firestoreError}</span>
-            </div>
-          )}
-
-          {/* Firestore 링크가 없을 때 더미 데이터 시딩 제안 배너 */}
-          {firestoreLinks.length === 0 && !isFirestoreLoading && !firestoreError && (
-            <div className="bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[11px] text-slate-400">
-              <span>💡 현재 Firestore에 저장된 링크가 없습니다.</span>
-              <button
-                onClick={handleSeedDummyData}
-                disabled={isSeeding}
-                className="text-emerald-400 hover:text-emerald-300 font-semibold underline underline-offset-2 shrink-0 disabled:opacity-50 flex items-center gap-1 cursor-pointer"
-              >
-                {isSeeding && <Loader2 className="w-3 h-3 animate-spin" />}
-                <span>샘플 데이터 Firestore로 등록</span>
-              </button>
             </div>
           )}
         </section>
 
-        {/* 컨트롤 패널: 검색 및 필터 */}
+        {/* 검색 & FilterChip 영역 */}
         <section className="w-full mb-4 space-y-2.5">
-          {/* 검색창 */}
+          {/* TextField */}
           <div className="relative w-full">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[var(--vds-on-view3)] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="링크 제목, 태그, 설명 검색..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 text-xs sm:text-sm bg-slate-800/90 border border-slate-700 text-white rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent shadow-xs transition-all placeholder:text-slate-400"
+              className="w-full min-h-[44px] pl-10 pr-14 text-[14px] bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] transition-colors placeholder:text-[var(--vds-on-view3)]"
             />
             {searchQuery && (
               <button
+                type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-white"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] font-medium text-[var(--vds-on-view2)] hover:text-[var(--vds-on-view1)] cursor-pointer"
               >
                 지우기
               </button>
             )}
           </div>
 
-          {/* 카테고리 필터 칩 & 즐겨찾기 토글 */}
-          <div className="flex items-center justify-between gap-1 overflow-x-auto pb-1 scrollbar-none">
-            <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
+          {/* FilterChip 목록 & 즐겨찾기 */}
+          <div className="flex items-center justify-between gap-1.5 overflow-x-auto pb-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
               {categories.map((cat) => (
                 <button
+                  type="button"
                   key={cat}
                   onClick={() => setSelectedCategory(cat)}
-                  className={`text-xs px-2.5 py-1 rounded-lg font-medium transition-all ${
+                  className={`min-h-[34px] text-[12px] px-3.5 rounded-full transition-colors cursor-pointer border ${
                     selectedCategory === cat
-                      ? 'bg-emerald-500 text-slate-950 font-bold shadow-xs'
-                      : 'bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700'
+                      ? 'bg-[var(--vds-inverse-surface)] text-[var(--vds-on-inverse-surface)] border-transparent font-bold'
+                      : 'bg-[var(--vds-surface1)] text-[var(--vds-on-view2)] border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] font-medium'
                   }`}
                 >
                   {cat}
@@ -553,66 +891,86 @@ export default function MyLinkPage() {
             </div>
 
             <button
+              type="button"
               onClick={() => setShowOnlyFavorites((prev) => !prev)}
-              className={`text-xs px-2.5 py-1 rounded-lg font-medium flex items-center gap-1 shrink-0 transition-all ${
+              className={`min-h-[34px] text-[12px] px-3 rounded-full flex items-center gap-1 shrink-0 transition-colors cursor-pointer border ${
                 showOnlyFavorites
-                  ? 'bg-amber-400 text-slate-950 font-bold shadow-xs'
-                  : 'bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700'
+                  ? 'bg-[var(--vds-primary)] text-[var(--vds-on-primary)] border-transparent font-bold'
+                  : 'bg-[var(--vds-surface1)] text-[var(--vds-on-view2)] border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] font-medium'
               }`}
               title="즐겨찾기만 보기"
             >
-              <Star className={`w-3 h-3 ${showOnlyFavorites ? 'fill-current' : ''}`} />
+              <Star className={`w-3.5 h-3.5 ${showOnlyFavorites ? 'fill-current' : ''}`} />
               <span>즐겨찾기</span>
             </button>
           </div>
         </section>
 
-        {/* 링크 목록 진열 영역 (Firestore: users/anonymous/links 실시간 최신순 정렬) */}
-        <section className="w-full space-y-3 mb-8">
+        {/* 링크 목록 진열 영역 */}
+        <section className="w-full space-y-2.5 mb-8">
           {isFirestoreLoading ? (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {[1, 2, 3].map((n) => (
-                <div key={n} className="bg-slate-800/60 rounded-2xl border border-slate-700/60 p-3.5 animate-pulse flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-slate-700/50 shrink-0" />
+                <div
+                  key={n}
+                  className="bg-[var(--vds-surface2)] rounded-[12px] border border-[var(--vds-outline1)] p-3.5 animate-pulse flex items-start gap-3"
+                >
+                  <div className="w-10 h-10 rounded-[8px] bg-[var(--vds-surface1)] shrink-0" />
                   <div className="flex-1 space-y-2">
-                    <div className="h-4 bg-slate-700/50 rounded w-1/3" />
-                    <div className="h-3 bg-slate-700/40 rounded w-2/3" />
-                    <div className="h-3 bg-slate-700/30 rounded w-1/4 mt-2" />
+                    <div className="h-4 bg-[var(--vds-surface1)] rounded w-1/3" />
+                    <div className="h-3 bg-[var(--vds-surface1)] rounded w-2/3" />
+                    <div className="h-3 bg-[var(--vds-surface1)] rounded w-1/4 mt-2" />
                   </div>
                 </div>
               ))}
-              <p className="text-center text-xs text-slate-400 flex items-center justify-center gap-1.5 pt-2">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400" />
-                <span>Firestore ({ANONYMOUS_LINKS_COLLECTION})에서 링크 불러오는 중...</span>
+              <p className="text-center text-[12px] text-[var(--vds-on-view2)] flex items-center justify-center gap-1.5 pt-2">
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--vds-primary)]" />
+                <span>링크 목록을 불러오는 중...</span>
               </p>
             </div>
           ) : filteredLinks.length === 0 ? (
-            <div className="bg-slate-800/50 rounded-2xl border border-dashed border-slate-700 p-8 text-center space-y-3">
-              <Globe className="w-8 h-8 text-slate-500 mx-auto" />
+            <div className="bg-[var(--vds-surface1)] rounded-[12px] border border-[var(--vds-outline2)] p-8 text-center space-y-3">
+              <Globe className="w-8 h-8 text-[var(--vds-on-view3)] mx-auto" />
               {searchQuery || selectedCategory !== '전체' || showOnlyFavorites ? (
                 <div>
-                  <p className="text-sm font-medium text-slate-300">검색 조건에 맞는 링크가 없습니다.</p>
-                  <p className="text-xs text-slate-500 mt-1">다른 검색어나 카테고리를 선택해보세요.</p>
+                  <p className="text-[14px] font-bold text-[var(--vds-on-view1)]">
+                    검색 조건에 맞는 링크가 없습니다.
+                  </p>
+                  <p className="text-[12px] text-[var(--vds-on-view2)] mt-1">
+                    다른 검색어나 카테고리를 선택해보세요.
+                  </p>
                 </div>
               ) : (
                 <div className="space-y-2">
-                  <p className="text-sm font-bold text-white">Firestore에 등록된 링크가 없습니다.</p>
-                  <p className="text-xs text-slate-400 font-mono">경로: {ANONYMOUS_LINKS_COLLECTION}</p>
-                  <p className="text-xs text-slate-500">새 링크를 추가하여 목록을 채워보세요.</p>
+                  <p className="text-[14px] font-bold text-[var(--vds-on-view1)]">
+                    등록된 링크가 없습니다.
+                  </p>
+                  <p className="text-[12px] text-[var(--vds-on-view3)] font-mono">
+                    {currentCollectionPath}
+                  </p>
+                  <p className="text-[12px] text-[var(--vds-on-view2)]">
+                    새 링크를 추가하여 목록을 채워보세요.
+                  </p>
                   <div className="flex items-center justify-center gap-2 pt-2">
                     <button
+                      type="button"
                       onClick={() => setIsAddModalOpen(true)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all shadow-md cursor-pointer"
+                      className="min-h-[44px] inline-flex items-center gap-1.5 px-4 bg-[var(--vds-primary)] hover:bg-[var(--vds-primary-hover)] text-[var(--vds-on-primary)] rounded-[8px] text-[13px] font-bold transition-colors cursor-pointer"
                     >
-                      <Plus className="w-3.5 h-3.5" />
+                      <Plus className="w-4 h-4" />
                       <span>새 링크 추가</span>
                     </button>
                     <button
+                      type="button"
                       onClick={handleSeedDummyData}
                       disabled={isSeeding}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded-xl text-xs font-medium transition-all disabled:opacity-50 cursor-pointer"
+                      className="min-h-[44px] inline-flex items-center gap-1.5 px-4 bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] text-[13px] font-medium transition-colors disabled:opacity-50 cursor-pointer"
                     >
-                      {isSeeding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Database className="w-3.5 h-3.5 text-emerald-400" />}
+                      {isSeeding ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Database className="w-4 h-4 text-[var(--vds-primary)]" />
+                      )}
                       <span>샘플 데이터 등록</span>
                     </button>
                   </div>
@@ -622,6 +980,163 @@ export default function MyLinkPage() {
           ) : (
             filteredLinks.map((link) => {
               const isFromFirestore = typeof link.id === 'string';
+              const isEditing = editingId === link.id;
+
+              if (isEditing && isFromFirestore) {
+                return (
+                  <div
+                    key={link.id}
+                    className="bg-[var(--vds-surface2)] rounded-[12px] border-2 border-[var(--vds-primary)] p-4 space-y-3"
+                  >
+                    <div className="flex items-center justify-between pb-2.5 border-b border-[var(--vds-outline1)]">
+                      <div className="flex items-center gap-1.5 text-[13px] font-bold text-[var(--vds-on-view-primary)]">
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>링크 인라인 수정</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={cancelEditingLink}
+                        disabled={isUpdating}
+                        className="p-1.5 text-[var(--vds-on-view2)] hover:text-[var(--vds-on-view1)] rounded-[8px] hover:bg-[var(--vds-surface1)] transition-colors cursor-pointer"
+                        title="수정 취소"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <form
+                      onSubmit={(e) => handleEditLinkSubmit(e, link.id as string)}
+                      className="space-y-3 text-left text-[13px]"
+                    >
+                      <div>
+                        <label className="block text-[12px] text-[var(--vds-on-view2)] font-medium mb-1">
+                          링크 제목 <span className="text-[var(--vds-primary)]">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="예: 내 기술 블로그, 유튜브 채널"
+                          value={editTitle}
+                          onChange={(e) => setEditTitle(e.target.value)}
+                          className="w-full min-h-[44px] px-3 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[12px] text-[var(--vds-on-view2)] font-medium mb-1">
+                          URL 주소 <span className="text-[var(--vds-primary)]">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="예: https://velog.io/@taeyeob 또는 github.com"
+                          value={editUrl}
+                          onChange={(e) => setEditUrl(e.target.value)}
+                          className="w-full min-h-[44px] px-3 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[12px] text-[var(--vds-on-view2)] font-medium mb-1">
+                          카테고리
+                        </label>
+                        <div className="flex gap-2">
+                          <select
+                            value={editCategory}
+                            onChange={(e) => setEditCategory(e.target.value)}
+                            className="min-h-[44px] px-2.5 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)]"
+                          >
+                            <option value="개발">개발</option>
+                            <option value="검색">검색</option>
+                            <option value="생산성">생산성</option>
+                            <option value="디자인">디자인</option>
+                            <option value="미디어">미디어</option>
+                            <option value="소셜">소셜</option>
+                            <option value="기타">기타</option>
+                          </select>
+                          <input
+                            type="text"
+                            placeholder="직접 입력 (선택)"
+                            value={editCategory}
+                            onChange={(e) => setEditCategory(e.target.value)}
+                            className="flex-1 min-h-[44px] px-3 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[12px] text-[var(--vds-on-view2)] font-medium mb-1">
+                          설명 (선택)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="예: 개인 프로젝트 및 공부 기록 공유"
+                          value={editDescription}
+                          onChange={(e) => setEditDescription(e.target.value)}
+                          className="w-full min-h-[44px] px-3 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[12px] text-[var(--vds-on-view2)] font-medium mb-1">
+                          태그 (쉼표로 구분)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="예: 블로그, 일상, 포트폴리오"
+                          value={editTags}
+                          onChange={(e) => setEditTags(e.target.value)}
+                          className="w-full min-h-[44px] px-3 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-0.5">
+                        <input
+                          type="checkbox"
+                          id={`edit-favorite-${link.id}`}
+                          checked={editIsFavorite}
+                          onChange={(e) => setEditIsFavorite(e.target.checked)}
+                          className="w-4 h-4 rounded accent-[var(--vds-primary)] cursor-pointer"
+                        />
+                        <label
+                          htmlFor={`edit-favorite-${link.id}`}
+                          className="text-[13px] text-[var(--vds-on-view1)] font-medium cursor-pointer"
+                        >
+                          즐겨찾기에 등록하기
+                        </label>
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--vds-outline1)]">
+                        <button
+                          type="button"
+                          onClick={cancelEditingLink}
+                          disabled={isUpdating}
+                          className="min-h-[44px] px-4 rounded-[8px] bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] font-medium transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          취소
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={isUpdating}
+                          className="min-h-[44px] inline-flex items-center gap-1.5 px-5 rounded-[8px] bg-[var(--vds-primary)] hover:bg-[var(--vds-primary-hover)] text-[var(--vds-on-primary)] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {isUpdating ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <span>저장 중...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Check className="w-4 h-4" />
+                              <span>저장</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                );
+              }
 
               return (
                 <a
@@ -630,11 +1145,11 @@ export default function MyLinkPage() {
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => handleLinkClick(link.id)}
-                  className="group relative block bg-slate-800/80 hover:bg-slate-800 rounded-2xl border border-slate-700 hover:border-emerald-500/60 p-3.5 shadow-sm hover:shadow-lg hover:shadow-emerald-500/5 transition-all duration-200 hover:-translate-y-0.5"
+                  className="group relative block bg-[var(--vds-surface2)] hover:bg-[var(--vds-surface1)] rounded-[12px] border border-[var(--vds-outline2)] hover:border-[var(--vds-primary)] p-3.5 transition-colors"
                 >
                   <div className="flex items-start gap-3">
                     {/* 파비콘/아이콘 컨테이너 */}
-                    <div className="w-10 h-10 rounded-xl bg-slate-900 border border-slate-700/80 flex items-center justify-center shrink-0 overflow-hidden group-hover:scale-105 transition-transform p-1.5">
+                    <div className="w-10 h-10 rounded-[8px] bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] flex items-center justify-center shrink-0 overflow-hidden p-1.5">
                       {link.favicon ? (
                         <img
                           src={link.favicon}
@@ -645,65 +1160,83 @@ export default function MyLinkPage() {
                           }}
                         />
                       ) : (
-                        <Globe className="w-5 h-5 text-emerald-400" />
+                        <Globe className="w-5 h-5 text-[var(--vds-primary)]" />
                       )}
                     </div>
 
                     {/* 링크 메타데이터 */}
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-1">
+                      <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="font-bold text-white text-sm truncate group-hover:text-emerald-400 transition-colors">
+                          <span className="font-bold text-[var(--vds-on-view1)] text-[14px] truncate group-hover:text-[var(--vds-on-view-primary)] transition-colors">
                             {link.title}
                           </span>
-                          <span className="text-[10px] font-medium bg-slate-900 text-emerald-400 px-1.5 py-0.5 rounded-md shrink-0 border border-slate-700">
+                          <span className="text-[11px] font-medium bg-[var(--vds-surface1)] text-[var(--vds-on-view2)] px-2 py-0.5 rounded-full shrink-0 border border-[var(--vds-outline1)]">
                             {link.category}
                           </span>
-                          {isFromFirestore && (
-                            <span className="text-[9px] font-semibold bg-emerald-500/15 text-emerald-300 px-1 rounded border border-emerald-500/30" title="Firestore 저장 링크">
-                              DB
-                            </span>
-                          )}
                         </div>
 
-                        {/* 우측 액션: 즐겨찾기 & Firestore 삭제 */}
-                        <div className="flex items-center gap-1">
+                        {/* 우측 액션: 즐겨찾기, 수정 & 삭제 (항상 표시) */}
+                        <div className="flex items-center gap-1 shrink-0">
                           <button
+                            type="button"
                             onClick={(e) => toggleFavorite(link.id, link.isFavorite, e)}
-                            className="p-1 text-slate-500 hover:text-amber-400 transition-colors cursor-pointer"
+                            className="p-1.5 text-[var(--vds-on-view3)] hover:text-[var(--vds-warning)] transition-colors cursor-pointer"
                             title={link.isFavorite ? '즐겨찾기 해제' : '즐겨찾기 추가'}
                           >
-                            <Star className={`w-3.5 h-3.5 ${link.isFavorite ? 'fill-amber-400 text-amber-400' : ''}`} />
+                            <Star
+                              className={`w-3.5 h-3.5 ${
+                                link.isFavorite
+                                  ? 'fill-[var(--vds-warning)] text-[var(--vds-warning)]'
+                                  : ''
+                              }`}
+                            />
                           </button>
                           {isFromFirestore && (
-                            <button
-                              onClick={(e) => handleDeleteLink(link.id as string, link.title, e)}
-                              className="p-1 text-slate-500 hover:text-rose-400 transition-colors opacity-70 group-hover:opacity-100 cursor-pointer"
-                              title="Firestore에서 삭제"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={(e) => startEditingLink(link, e)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-[8px] bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[11px] font-medium text-[var(--vds-on-view1)] hover:border-[var(--vds-primary)] hover:text-[var(--vds-on-view-primary)] transition-colors cursor-pointer"
+                                title="링크 수정"
+                              >
+                                <Pencil className="w-3 h-3" />
+                                <span>수정</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => openDeleteModal(link.id as string, link.title, e)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-[8px] bg-[var(--vds-error-container)] border border-[var(--vds-error)]/25 text-[11px] font-medium text-[var(--vds-error)] hover:border-[var(--vds-error)] transition-colors cursor-pointer"
+                                title="링크 삭제"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>삭제</span>
+                              </button>
+                            </>
                           )}
                         </div>
                       </div>
 
-                      <p className="text-xs text-slate-400 line-clamp-1 mt-0.5">
+                      <p className="text-[13px] text-[var(--vds-on-view2)] line-clamp-1 mt-0.5">
                         {link.description || link.url}
                       </p>
 
                       {/* 등록 일시(createdAt), 태그 리스트 & 클릭 수 */}
-                      <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-700/60 text-[11px] text-slate-500">
-                        <div className="flex items-center gap-2 flex-wrap">
+                      <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-[var(--vds-outline1)] text-[12px] text-[var(--vds-on-view3)]">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           {link.createdAt && (
-                            <span className="text-[10px] text-slate-400 flex items-center gap-1 font-mono" title={`등록일시: ${link.createdAt}`}>
-                              <Clock className="w-3 h-3 text-emerald-400/80" />
+                            <span
+                              className="text-[11px] text-[var(--vds-on-view3)] flex items-center gap-1 font-mono"
+                              title={`등록일시: ${link.createdAt}`}
+                            >
+                              <Clock className="w-3 h-3 text-[var(--vds-primary)]" />
                               <span>{formatCreatedAt(link.createdAt)}</span>
                             </span>
                           )}
                           {link.tags.map((tag) => (
                             <span
                               key={tag}
-                              className="bg-slate-900/80 text-emerald-400/90 text-[10px] px-1.5 py-0.5 rounded font-normal border border-slate-700/50"
+                              className="bg-[var(--vds-surface1)] text-[var(--vds-on-view2)] text-[11px] px-2 py-0.5 rounded-full font-normal border border-[var(--vds-outline1)]"
                             >
                               #{tag}
                             </span>
@@ -712,23 +1245,24 @@ export default function MyLinkPage() {
 
                         <div className="flex items-center gap-2 shrink-0">
                           {link.clicks !== undefined && (
-                            <span className="text-[10px] text-slate-400 flex items-center gap-0.5">
-                              <TrendingUp className="w-2.5 h-2.5 text-emerald-400" />
+                            <span className="text-[11px] text-[var(--vds-on-view2)] flex items-center gap-0.5">
+                              <TrendingUp className="w-3 h-3 text-[var(--vds-primary)]" />
                               {link.clicks.toLocaleString()}
                             </span>
                           )}
                           <button
+                            type="button"
                             onClick={(e) => handleCopy(link.url, link.id, e)}
-                            className="text-slate-400 hover:text-white p-1 rounded hover:bg-slate-700 transition-colors cursor-pointer"
+                            className="text-[var(--vds-on-view2)] hover:text-[var(--vds-on-view1)] p-1 rounded-[8px] hover:bg-[var(--vds-surface1)] transition-colors cursor-pointer"
                             title="URL 복사"
                           >
                             {copiedId === link.id ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-400" />
+                              <Check className="w-3.5 h-3.5 text-[var(--vds-success)]" />
                             ) : (
                               <Copy className="w-3.5 h-3.5" />
                             )}
                           </button>
-                          <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all" />
+                          <ExternalLink className="w-3.5 h-3.5 text-[var(--vds-on-view3)] group-hover:text-[var(--vds-primary)] transition-colors" />
                         </div>
                       </div>
                     </div>
@@ -738,56 +1272,70 @@ export default function MyLinkPage() {
             })
           )}
         </section>
+          </>
+        )}
 
-        {/* PRD 4.5 하단 바이럴 배너 (Made with 마이링크) */}
-        <footer className="w-full text-center pb-8">
+        {/* 하단 바이럴 배너 (Made with 마이링크) */}
+        <footer className="w-full text-center pb-6">
           <a
             href="https://mylink.kr"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-slate-800/80 border border-slate-700 text-xs font-semibold text-slate-300 shadow-sm hover:bg-slate-800 hover:text-emerald-400 hover:border-emerald-500/50 transition-all hover:scale-105"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[12px] font-medium text-[var(--vds-on-view2)] hover:text-[var(--vds-on-view1)] hover:border-[var(--vds-primary)] transition-colors"
           >
-            <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Made with <strong>마이링크 (MyLink)</strong></span>
+            <Sparkles className="w-3.5 h-3.5 text-[var(--vds-primary)]" />
+            <span>
+              Made with <strong className="font-bold text-[var(--vds-on-view1)]">마이링크 (MyLink)</strong>
+            </span>
           </a>
-          <p className="text-[11px] text-slate-500 mt-2">
+          <p className="text-[11px] text-[var(--vds-on-view3)] mt-2">
             © {new Date().getFullYear()} 김태엽 (Taeyeob Gim) • All rights reserved.
           </p>
         </footer>
-
       </div>
 
       {/* ============================================================== */}
-      {/* 새 링크 추가 모달 (Firestore: users/anonymous/links) */}
+      {/* 새 링크 추가 ModalBottomSheet (모바일 바텀 시트 ↔ PC 센터 모달) */}
       {/* ============================================================== */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-md bg-slate-900 border border-slate-700 rounded-3xl p-6 shadow-2xl space-y-4">
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/60 backdrop-blur-[2px]"
+          onClick={() => !isSubmitting && setIsAddModalOpen(false)}
+        >
+          <div
+            className="relative w-full max-w-md bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] rounded-t-[20px] sm:rounded-[16px] p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* 모바일 바텀시트 핸들 */}
+            <div className="w-10 h-1 rounded-full bg-[var(--vds-outline2)] mx-auto sm:hidden" />
+
             {/* 모달 헤더 */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--vds-outline1)]">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-[8px] bg-[var(--vds-primary-container)] text-[var(--vds-on-view-primary)] flex items-center justify-center">
                   <FolderPlus className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-white">새 링크 추가</h3>
-                  <p className="text-[10px] text-slate-400 font-mono">저장 위치: {ANONYMOUS_LINKS_COLLECTION}</p>
+                  <h3 className="text-[16px] font-bold text-[var(--vds-on-view1)]">새 링크 추가</h3>
+                  <p className="text-[11px] text-[var(--vds-on-view3)] font-mono">
+                    {currentCollectionPath}
+                  </p>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setIsAddModalOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center text-[var(--vds-on-view2)] hover:text-[var(--vds-on-view1)] rounded-[8px] hover:bg-[var(--vds-surface1)] transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* 입력 폼 */}
-            <form onSubmit={handleAddLinkSubmit} className="space-y-3.5 text-left text-xs">
-              {/* 링크 제목 */}
+            <form onSubmit={handleAddLinkSubmit} className="space-y-3.5 text-left text-[13px]">
               <div>
-                <label className="block text-slate-300 font-medium mb-1">
-                  링크 제목 <span className="text-emerald-400">*</span>
+                <label className="block text-[12px] text-[var(--vds-on-view2)] font-medium mb-1">
+                  링크 제목 <span className="text-[var(--vds-primary)]">*</span>
                 </label>
                 <input
                   type="text"
@@ -795,14 +1343,13 @@ export default function MyLinkPage() {
                   placeholder="예: 내 기술 블로그, 유튜브 채널"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  className="w-full px-3.5 py-2 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder:text-slate-500"
+                  className="w-full min-h-[44px] px-3.5 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
                 />
               </div>
 
-              {/* URL */}
               <div>
-                <label className="block text-slate-300 font-medium mb-1">
-                  URL 주소 <span className="text-emerald-400">*</span>
+                <label className="block text-[12px] text-[var(--vds-on-view2)] font-medium mb-1">
+                  URL 주소 <span className="text-[var(--vds-primary)]">*</span>
                 </label>
                 <input
                   type="text"
@@ -810,20 +1357,19 @@ export default function MyLinkPage() {
                   placeholder="예: https://velog.io/@taeyeob 또는 github.com"
                   value={newUrl}
                   onChange={(e) => setNewUrl(e.target.value)}
-                  className="w-full px-3.5 py-2 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder:text-slate-500"
+                  className="w-full min-h-[44px] px-3.5 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
                 />
               </div>
 
-              {/* 카테고리 */}
               <div>
-                <label className="block text-slate-300 font-medium mb-1">
+                <label className="block text-[12px] text-[var(--vds-on-view2)] font-medium mb-1">
                   카테고리
                 </label>
                 <div className="flex gap-2">
                   <select
                     value={newCategory}
                     onChange={(e) => setNewCategory(e.target.value)}
-                    className="px-3 py-2 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="min-h-[44px] px-3 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)]"
                   >
                     <option value="개발">개발</option>
                     <option value="검색">검색</option>
@@ -838,14 +1384,13 @@ export default function MyLinkPage() {
                     placeholder="직접 입력 (선택)"
                     value={newCategory}
                     onChange={(e) => setNewCategory(e.target.value)}
-                    className="flex-1 px-3 py-2 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder:text-slate-500"
+                    className="flex-1 min-h-[44px] px-3 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
                   />
                 </div>
               </div>
 
-              {/* 한 줄 설명 */}
               <div>
-                <label className="block text-slate-300 font-medium mb-1">
+                <label className="block text-[12px] text-[var(--vds-on-view2)] font-medium mb-1">
                   설명 (선택)
                 </label>
                 <input
@@ -853,13 +1398,12 @@ export default function MyLinkPage() {
                   placeholder="예: 개인 프로젝트 및 공부 기록 공유"
                   value={newDescription}
                   onChange={(e) => setNewDescription(e.target.value)}
-                  className="w-full px-3.5 py-2 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder:text-slate-500"
+                  className="w-full min-h-[44px] px-3.5 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
                 />
               </div>
 
-              {/* 태그 */}
               <div>
-                <label className="block text-slate-300 font-medium mb-1">
+                <label className="block text-[12px] text-[var(--vds-on-view2)] font-medium mb-1">
                   태그 (쉼표로 구분)
                 </label>
                 <input
@@ -867,48 +1411,49 @@ export default function MyLinkPage() {
                   placeholder="예: 블로그, 일상, 포트폴리오"
                   value={newTags}
                   onChange={(e) => setNewTags(e.target.value)}
-                  className="w-full px-3.5 py-2 bg-slate-800 border border-slate-700 text-white rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 placeholder:text-slate-500"
+                  className="w-full min-h-[44px] px-3.5 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
                 />
               </div>
 
-              {/* 즐겨찾기 토글 */}
               <div className="flex items-center gap-2 pt-1">
                 <input
                   type="checkbox"
                   id="favorite-checkbox"
                   checked={newIsFavorite}
                   onChange={(e) => setNewIsFavorite(e.target.checked)}
-                  className="w-4 h-4 rounded text-emerald-500 bg-slate-800 border-slate-700 focus:ring-emerald-500 cursor-pointer"
+                  className="w-4 h-4 rounded accent-[var(--vds-primary)] cursor-pointer"
                 />
-                <label htmlFor="favorite-checkbox" className="text-slate-300 font-medium cursor-pointer">
+                <label
+                  htmlFor="favorite-checkbox"
+                  className="text-[13px] text-[var(--vds-on-view1)] font-medium cursor-pointer"
+                >
                   즐겨찾기에 등록하기
                 </label>
               </div>
 
-              {/* 모달 액션 버튼 */}
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--vds-outline1)]">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
                   disabled={isSubmitting}
-                  className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 transition-colors cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-[8px] bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] font-medium transition-colors cursor-pointer"
                 >
                   취소
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold transition-all hover:scale-102 cursor-pointer disabled:opacity-50"
+                  className="min-h-[44px] inline-flex items-center gap-1.5 px-5 rounded-[8px] bg-[var(--vds-primary)] hover:bg-[var(--vds-primary-hover)] text-[var(--vds-on-primary)] font-bold transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {isSubmitting ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Firestore 저장 중...</span>
+                      <span>저장 중...</span>
                     </>
                   ) : (
                     <>
                       <Plus className="w-4 h-4" />
-                      <span>Firestore에 저장</span>
+                      <span>저장하기</span>
                     </>
                   )}
                 </button>
@@ -918,6 +1463,79 @@ export default function MyLinkPage() {
         </div>
       )}
 
+      {/* ============================================================== */}
+      {/* 삭제 확인 ModalBottomSheet */}
+      {/* ============================================================== */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/60 backdrop-blur-[2px]"
+          onClick={() => !isDeleting && setDeleteTarget(null)}
+        >
+          <div
+            className="relative w-full max-w-sm bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] rounded-t-[20px] sm:rounded-[16px] p-5 sm:p-6 space-y-4 text-left"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* 모바일 바텀시트 핸들 */}
+            <div className="w-10 h-1 rounded-full bg-[var(--vds-outline2)] mx-auto sm:hidden" />
+
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-[8px] bg-[var(--vds-error-container)] text-[var(--vds-error)] flex items-center justify-center shrink-0">
+                  <Trash2 className="w-4 h-4" />
+                </div>
+                <h3 className="text-[16px] font-bold text-[var(--vds-on-view1)]">
+                  정말 삭제하시겠습니까?
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={isDeleting}
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center text-[var(--vds-on-view2)] hover:text-[var(--vds-on-view1)] rounded-[8px] hover:bg-[var(--vds-surface1)] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] rounded-[8px] px-3.5 py-2.5">
+              <p className="text-[11px] text-[var(--vds-on-view3)] mb-0.5">삭제할 링크</p>
+              <p className="text-[14px] font-bold text-[var(--vds-on-view1)] break-words">
+                {deleteTarget.title}
+              </p>
+            </div>
+
+            <p className="text-[13px] font-bold text-[var(--vds-error)]">
+              이 작업은 되돌릴 수 없습니다
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--vds-outline1)]">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={isDeleting}
+                className="min-h-[44px] px-4 rounded-[8px] bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-50"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteLink}
+                disabled={isDeleting}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-[8px] bg-[var(--vds-error)] text-white text-[13px] font-bold transition-opacity hover:opacity-90 cursor-pointer disabled:opacity-50"
+              >
+                {isDeleting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>삭제 중...</span>
+                  </>
+                ) : (
+                  <span>삭제하기</span>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

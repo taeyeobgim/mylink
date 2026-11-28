@@ -13,9 +13,26 @@ import { db } from './firebase';
 import { LinkItem, DUMMY_LINKS } from '../data/links';
 
 /**
- * Firestore 저장 경로: users/anonymous/links
+ * 기본 Firestore 저장 경로: users/anonymous/links
+ * 로그인 사용자 개인화 경로: users/{uid}/links
  */
 export const ANONYMOUS_LINKS_COLLECTION = 'users/anonymous/links';
+
+export function resolveUserId(uid?: string | null): string {
+  return uid && uid.trim() ? uid.trim() : 'anonymous';
+}
+
+export function getLinksCollectionPath(uid?: string | null): string {
+  return `users/${resolveUserId(uid)}/links`;
+}
+
+function getLinksCollectionRef(uid?: string | null) {
+  return collection(db, 'users', resolveUserId(uid), 'links');
+}
+
+function getLinkDocRef(id: string, uid?: string | null) {
+  return doc(db, 'users', resolveUserId(uid), 'links', id);
+}
 
 export interface NewLinkInput {
   title: string;
@@ -84,9 +101,12 @@ export function getCreatedAtMillis(val: any): number {
 }
 
 /**
- * 새로운 링크를 Firestore (users/anonymous/links)에 저장
+ * 새로운 링크를 Firestore (users/{uid}/links)에 저장
  */
-export async function addLinkToFirestore(input: NewLinkInput): Promise<string> {
+export async function addLinkToFirestore(
+  input: NewLinkInput,
+  uid?: string | null
+): Promise<string> {
   const formattedUrl = formatUrl(input.url);
   const faviconUrl = input.favicon?.trim() || getFaviconUrl(formattedUrl);
 
@@ -102,17 +122,17 @@ export async function addLinkToFirestore(input: NewLinkInput): Promise<string> {
     clicks: 0,
   };
 
-  const linksCollectionRef = collection(db, 'users', 'anonymous', 'links');
+  const linksCollectionRef = getLinksCollectionRef(uid);
   const docRef = await addDoc(linksCollectionRef, newDoc);
   return docRef.id;
 }
 
 /**
- * Firestore (users/anonymous/links) 단발성 데이터 조회 (getDocs)
+ * Firestore (users/{uid}/links) 단발성 데이터 조회 (getDocs)
  * - createdAt 기준 최신순 정렬
  */
-export async function getAnonymousLinks(): Promise<LinkItem[]> {
-  const linksCollectionRef = collection(db, 'users', 'anonymous', 'links');
+export async function getUserLinks(uid?: string | null): Promise<LinkItem[]> {
+  const linksCollectionRef = getLinksCollectionRef(uid);
   const q = query(linksCollectionRef, orderBy('createdAt', 'desc'));
 
   let snapshot;
@@ -147,13 +167,20 @@ export async function getAnonymousLinks(): Promise<LinkItem[]> {
   return items;
 }
 
+export async function getAnonymousLinks(): Promise<LinkItem[]> {
+  return getUserLinks('anonymous');
+}
+
 /**
  * 링크 클릭 수 1 증가 (Firestore 문서인 경우 DB 업데이트)
  */
-export async function incrementLinkClicks(id: string | number): Promise<void> {
+export async function incrementLinkClicks(
+  id: string | number,
+  uid?: string | null
+): Promise<void> {
   if (typeof id !== 'string') return;
   try {
-    const linkDocRef = doc(db, 'users', 'anonymous', 'links', id);
+    const linkDocRef = getLinkDocRef(id, uid);
     await updateDoc(linkDocRef, {
       clicks: increment(1),
     });
@@ -167,11 +194,12 @@ export async function incrementLinkClicks(id: string | number): Promise<void> {
  */
 export async function toggleLinkFavoriteInFirestore(
   id: string | number,
-  currentFavorite: boolean
+  currentFavorite: boolean,
+  uid?: string | null
 ): Promise<void> {
   if (typeof id !== 'string') return;
   try {
-    const linkDocRef = doc(db, 'users', 'anonymous', 'links', id);
+    const linkDocRef = getLinkDocRef(id, uid);
     await updateDoc(linkDocRef, {
       isFavorite: !currentFavorite,
     });
@@ -181,11 +209,37 @@ export async function toggleLinkFavoriteInFirestore(
 }
 
 /**
+ * Firestore 링크 수정 (users/{uid}/links)
+ */
+export async function updateLinkInFirestore(
+  id: string,
+  input: NewLinkInput,
+  uid?: string | null
+): Promise<void> {
+  const formattedUrl = formatUrl(input.url);
+  const faviconUrl = input.favicon?.trim() || getFaviconUrl(formattedUrl);
+
+  const linkDocRef = getLinkDocRef(id, uid);
+  await updateDoc(linkDocRef, {
+    title: input.title.trim(),
+    description: input.description?.trim() || '',
+    url: formattedUrl,
+    category: input.category?.trim() || '기타',
+    tags: input.tags || [],
+    favicon: faviconUrl,
+    isFavorite: !!input.isFavorite,
+  });
+}
+
+/**
  * Firestore 링크 삭제
  */
-export async function deleteLinkFromFirestore(id: string): Promise<void> {
+export async function deleteLinkFromFirestore(
+  id: string,
+  uid?: string | null
+): Promise<void> {
   try {
-    const linkDocRef = doc(db, 'users', 'anonymous', 'links', id);
+    const linkDocRef = getLinkDocRef(id, uid);
     await deleteDoc(linkDocRef);
   } catch (error) {
     console.error(`Failed to delete link ${id}:`, error);
@@ -194,10 +248,12 @@ export async function deleteLinkFromFirestore(id: string): Promise<void> {
 }
 
 /**
- * 기존 더미 링크(DUMMY_LINKS)를 Firestore (users/anonymous/links)로 일괄 마이그레이션(초기 시딩)
+ * 기존 더미 링크(DUMMY_LINKS)를 Firestore (users/{uid}/links)로 일괄 마이그레이션(초기 시딩)
  */
-export async function seedDummyLinksToFirestore(): Promise<number> {
-  const linksCollectionRef = collection(db, 'users', 'anonymous', 'links');
+export async function seedDummyLinksToFirestore(
+  uid?: string | null
+): Promise<number> {
+  const linksCollectionRef = getLinksCollectionRef(uid);
   let count = 0;
 
   for (const dummy of DUMMY_LINKS) {
