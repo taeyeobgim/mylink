@@ -16,6 +16,9 @@ export interface UserProfile {
   photoURL: string;
   websiteUrl: string;
   email: string;
+  showStatusGauge: boolean;
+  statusGaugeLabel: string;
+  statusGaugeValue: number;
   updatedAt?: string;
 }
 
@@ -25,6 +28,9 @@ export interface ProfileUpdateInput {
   bio?: string;
   photoURL?: string;
   websiteUrl?: string;
+  showStatusGauge?: boolean;
+  statusGaugeLabel?: string;
+  statusGaugeValue?: number;
 }
 
 export type DisplayNameStatus =
@@ -101,6 +107,13 @@ export async function getUserProfile(uid: string): Promise<UserProfile | null> {
     photoURL: typeof data.photoURL === 'string' ? data.photoURL : '',
     websiteUrl: typeof data.websiteUrl === 'string' ? data.websiteUrl : '',
     email: typeof data.email === 'string' ? data.email : '',
+    showStatusGauge: !!data.showStatusGauge,
+    statusGaugeLabel:
+      typeof data.statusGaugeLabel === 'string' ? data.statusGaugeLabel : '',
+    statusGaugeValue:
+      typeof data.statusGaugeValue === 'number' && !isNaN(data.statusGaugeValue)
+        ? Math.round(Math.min(100, Math.max(0, data.statusGaugeValue)) * 10) / 10
+        : 0,
     updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : undefined,
   };
 }
@@ -172,13 +185,24 @@ export async function checkDisplayNameAvailability(
   }
 }
 
+export interface NormalizedProfileInput {
+  displayName: string;
+  displayNameLower: string;
+  title: string;
+  bio: string;
+  photoURL: string;
+  websiteUrl: string;
+  showStatusGauge: boolean;
+  statusGaugeLabel: string;
+  statusGaugeValue: number;
+}
+
 /**
- * 프로필 수정 (Firestore 트랜잭션으로 displayName 중복 방지 + users/{uid} 저장 + Firebase Auth 동기화)
+ * 프로필 입력값 정규화 및 유효성 검증
  */
-export async function updateUserProfile(
-  user: User,
+export function normalizeAndValidateProfileInput(
   input: ProfileUpdateInput
-): Promise<UserProfile> {
+): NormalizedProfileInput {
   const trimmedName = input.displayName.trim();
   const validationError = validateDisplayName(trimmedName);
   if (validationError) {
@@ -191,6 +215,14 @@ export async function updateUserProfile(
   const formattedWebsiteUrl = input.websiteUrl?.trim()
     ? formatUrl(input.websiteUrl)
     : '';
+  const showStatusGauge = !!input.showStatusGauge;
+  const trimmedGaugeLabel = input.statusGaugeLabel?.trim() || '';
+  const rawGaugeValue =
+    typeof input.statusGaugeValue === 'number' && !isNaN(input.statusGaugeValue)
+      ? input.statusGaugeValue
+      : 0;
+  const clampedGaugeValue =
+    Math.round(Math.min(100, Math.max(0, rawGaugeValue)) * 10) / 10;
 
   if (trimmedTitle.length > 30) {
     throw new Error('프로필 타이틀은 최대 30자까지 입력할 수 있습니다.');
@@ -201,8 +233,45 @@ export async function updateUserProfile(
   if (trimmedPhotoURL && !/^https?:\/\//i.test(trimmedPhotoURL)) {
     throw new Error('프로필 이미지 URL은 http:// 또는 https://로 시작해야 합니다.');
   }
+  if (showStatusGauge && !trimmedGaugeLabel) {
+    throw new Error('상태 지수 항목 이름을 입력해주세요.');
+  }
+  if (trimmedGaugeLabel.length > 30) {
+    throw new Error('상태 지수 항목 이름은 최대 30자까지 입력할 수 있습니다.');
+  }
 
-  const newNormalized = normalizeDisplayName(trimmedName);
+  return {
+    displayName: trimmedName,
+    displayNameLower: normalizeDisplayName(trimmedName),
+    title: trimmedTitle,
+    bio: trimmedBio,
+    photoURL: trimmedPhotoURL,
+    websiteUrl: formattedWebsiteUrl,
+    showStatusGauge,
+    statusGaugeLabel: trimmedGaugeLabel,
+    statusGaugeValue: clampedGaugeValue,
+  };
+}
+
+/**
+ * 프로필 수정 (Firestore 트랜잭션으로 displayName 중복 방지 + users/{uid} 저장 + Firebase Auth 동기화)
+ */
+export async function updateUserProfile(
+  user: User,
+  input: ProfileUpdateInput
+): Promise<UserProfile> {
+  const {
+    displayName: trimmedName,
+    displayNameLower: newNormalized,
+    title: trimmedTitle,
+    bio: trimmedBio,
+    photoURL: trimmedPhotoURL,
+    websiteUrl: formattedWebsiteUrl,
+    showStatusGauge,
+    statusGaugeLabel: trimmedGaugeLabel,
+    statusGaugeValue: clampedGaugeValue,
+  } = normalizeAndValidateProfileInput(input);
+
   const newNameKey = getDisplayNameDocId(trimmedName);
   const nowIso = new Date().toISOString();
 
@@ -223,6 +292,12 @@ export async function updateUserProfile(
     }
 
     const prevData = userSnap.exists() ? userSnap.data() : null;
+    const prevGaugeValue =
+      prevData && typeof prevData.statusGaugeValue === 'number'
+        ? Math.round(Math.min(100, Math.max(0, prevData.statusGaugeValue)) * 10) /
+          10
+        : 0;
+
     if (
       prevData &&
       newNameSnap.exists() &&
@@ -233,7 +308,10 @@ export async function updateUserProfile(
       (prevData.bio || '') === trimmedBio &&
       (prevData.photoURL || '') === trimmedPhotoURL &&
       (prevData.websiteUrl || '') === formattedWebsiteUrl &&
-      (prevData.email || '') === (user.email || '')
+      (prevData.email || '') === (user.email || '') &&
+      !!prevData.showStatusGauge === showStatusGauge &&
+      (prevData.statusGaugeLabel || '') === trimmedGaugeLabel &&
+      prevGaugeValue === clampedGaugeValue
     ) {
       didUpdate = false;
       preservedUpdatedAt =
@@ -277,6 +355,9 @@ export async function updateUserProfile(
         photoURL: trimmedPhotoURL,
         websiteUrl: formattedWebsiteUrl,
         email: user.email || '',
+        showStatusGauge,
+        statusGaugeLabel: trimmedGaugeLabel,
+        statusGaugeValue: clampedGaugeValue,
         updatedAt: nowIso,
       },
       { merge: true }
@@ -308,6 +389,9 @@ export async function updateUserProfile(
     photoURL: trimmedPhotoURL,
     websiteUrl: formattedWebsiteUrl,
     email: user.email || '',
+    showStatusGauge,
+    statusGaugeLabel: trimmedGaugeLabel,
+    statusGaugeValue: clampedGaugeValue,
     updatedAt: didUpdate ? nowIso : preservedUpdatedAt,
   };
 }

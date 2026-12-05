@@ -38,22 +38,23 @@ import {
   signOut,
   User,
 } from 'firebase/auth';
+import { useQueryClient } from '@tanstack/react-query';
 import { PROFILE_INFO, LinkItem } from '../data/links';
 import { auth, googleProvider } from '../lib/firebase';
-import {
-  addLinkToFirestore,
-  getUserLinks,
-  incrementLinkClicks,
-  toggleLinkFavoriteInFirestore,
-  updateLinkInFirestore,
-  deleteLinkFromFirestore,
-  seedDummyLinksToFirestore,
-  getLinksCollectionPath,
-} from '../lib/links';
-import { getUserProfile, UserProfile } from '../lib/profile';
+import { getLinksCollectionPath } from '../lib/links';
 import ProfileEditModal, {
   ProfileEditFocusField,
 } from '../components/ProfileEditModal';
+import {
+  useAddLinkMutation,
+  useDeleteLinkMutation,
+  useIncrementClicksMutation,
+  useLinksQuery,
+  useProfileQuery,
+  useSeedLinksMutation,
+  useToggleFavoriteMutation,
+  useUpdateLinkMutation,
+} from '../hooks/useMyLinkQueries';
 
 function GoogleIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
@@ -108,6 +109,7 @@ function formatCreatedAt(dateStr?: string): string {
 
 export default function MyLinkPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   // 테마 (다크/라이트 모드)
   const [isDark, setIsDark] = useState<boolean>(true);
@@ -120,8 +122,32 @@ export default function MyLinkPage() {
   const currentUid = user?.uid ?? null;
   const currentCollectionPath = getLinksCollectionPath(currentUid);
 
-  // 사용자 프로필 상태 (Firestore users/{uid})
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  // TanStack Query (비실시간 단발성 조회 + 변경 시 캐시 갱신)
+  const {
+    data: links = [],
+    isLoading: isFirestoreLoading,
+    isFetching: isRefreshingLinks,
+    error: linksError,
+    refetch: refetchLinks,
+  } = useLinksQuery(currentUid);
+  const { data: userProfile = null } = useProfileQuery(currentUid);
+
+  const addLinkMutation = useAddLinkMutation(currentUid);
+  const updateLinkMutation = useUpdateLinkMutation(currentUid);
+  const deleteLinkMutation = useDeleteLinkMutation(currentUid);
+  const seedLinksMutation = useSeedLinksMutation(currentUid);
+  const toggleFavoriteMutation = useToggleFavoriteMutation(currentUid);
+  const incrementClicksMutation = useIncrementClicksMutation(currentUid);
+
+  const firestoreError = linksError
+    ? linksError.message || 'Firestore에서 데이터를 불러오지 못했습니다.'
+    : null;
+  const isSubmitting = addLinkMutation.isPending;
+  const isUpdating = updateLinkMutation.isPending;
+  const isDeleting = deleteLinkMutation.isPending;
+  const isSeeding = seedLinksMutation.isPending;
+
+  // 프로필 수정 모달 및 아바타 상태
   const [isProfileModalOpen, setIsProfileModalOpen] = useState<boolean>(false);
   const [profileFocusField, setProfileFocusField] =
     useState<ProfileEditFocusField>('displayName');
@@ -151,12 +177,6 @@ export default function MyLinkPage() {
     setIsProfileModalOpen(true);
   };
 
-  // Firestore 데이터 및 로딩/에러 상태
-  const [firestoreLinks, setFirestoreLinks] = useState<LinkItem[]>([]);
-  const [isFirestoreLoading, setIsFirestoreLoading] = useState<boolean>(true);
-  const [firestoreError, setFirestoreError] = useState<string | null>(null);
-  const [isSeeding, setIsSeeding] = useState<boolean>(false);
-
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('전체');
   const [showOnlyFavorites, setShowOnlyFavorites] = useState(false);
@@ -170,7 +190,6 @@ export default function MyLinkPage() {
 
   // 새 링크 추가 모달 상태
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newUrl, setNewUrl] = useState('');
   const [newCategory, setNewCategory] = useState('개발');
@@ -180,7 +199,6 @@ export default function MyLinkPage() {
 
   // 인라인 링크 수정 상태
   const [editingId, setEditingId] = useState<string | number | null>(null);
-  const [isUpdating, setIsUpdating] = useState(false);
   const [editTitle, setEditTitle] = useState('');
   const [editUrl, setEditUrl] = useState('');
   const [editCategory, setEditCategory] = useState('개발');
@@ -190,7 +208,6 @@ export default function MyLinkPage() {
 
   // 삭제 확인 모달 상태
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
 
   // 테마 토글 동기화
   const toggleTheme = () => {
@@ -212,66 +229,19 @@ export default function MyLinkPage() {
     return () => unsubscribe();
   }, []);
 
-  // 1. Firestore (users/{user.uid}/links) 링크 불러오기
-  const loadLinks = async (
-    showLoadingSpinner = true,
-    targetUid: string | null = currentUid
-  ) => {
-    if (!targetUid) {
-      setFirestoreLinks([]);
-      setIsFirestoreLoading(false);
-      return;
-    }
-    if (showLoadingSpinner) {
-      setIsFirestoreLoading(true);
-    }
-    setFirestoreError(null);
-    try {
-      const items = await getUserLinks(targetUid);
-      setFirestoreLinks(items);
-    } catch (error: any) {
-      console.error('Firestore load links error:', error);
-      setFirestoreError(error.message || 'Firestore에서 데이터를 불러오지 못했습니다.');
-    } finally {
-      setIsFirestoreLoading(false);
-    }
-  };
-
-  // 1-1. Firestore (users/{user.uid}) 프로필 불러오기
-  const loadUserProfile = async (targetUid: string | null = currentUid) => {
-    if (!targetUid) {
-      setUserProfile(null);
-      return;
-    }
-    try {
-      const profile = await getUserProfile(targetUid);
-      setUserProfile(profile);
-      setAvatarError(false);
-    } catch (error) {
-      console.warn('Firestore load user profile warning:', error);
-    }
-  };
-
   useEffect(() => {
     if (isAuthLoading) return;
     setEditingId(null);
     setDeleteTarget(null);
     setIsAddModalOpen(false);
     setIsProfileModalOpen(false);
+    setAvatarError(false);
     setSelectedCategory('전체');
     setSearchQuery('');
     setShowOnlyFavorites(false);
     if (!currentUid) {
-      setFirestoreLinks([]);
-      setUserProfile(null);
-      setFirestoreError(null);
-      setIsFirestoreLoading(false);
       router.replace('/login');
-      return;
     }
-    loadLinks(true, currentUid);
-    loadUserProfile(currentUid);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUid, isAuthLoading, router]);
 
   // 2. 2027년 2월 10일 전역 예정일 계산
@@ -290,11 +260,6 @@ export default function MyLinkPage() {
       setDDay(`전역 +${Math.abs(diffDays)}일`);
     }
   }, []);
-
-  // 3. 링크 목록: Firestore (users/anonymous/links) 데이터 사용
-  const links = useMemo(() => {
-    return firestoreLinks;
-  }, [firestoreLinks]);
 
   // 카테고리 목록 추출
   const categories = useMemo(() => {
@@ -382,6 +347,7 @@ export default function MyLinkPage() {
     setIsAuthActionLoading(true);
     try {
       await signOut(auth);
+      queryClient.clear();
       showToast('로그아웃되었습니다.');
     } catch (error: any) {
       console.error('Logout error:', error);
@@ -394,13 +360,8 @@ export default function MyLinkPage() {
   // 링크 클릭 핸들러 (Firestore DB clicks 카운트 증가)
   const handleLinkClick = (id: number | string) => {
     if (typeof id === 'string' && currentUid) {
-      incrementLinkClicks(id, currentUid);
+      incrementClicksMutation.mutate(id);
     }
-    setFirestoreLinks((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, clicks: (item.clicks || 0) + 1 } : item
-      )
-    );
   };
 
   // 즐겨찾기 토글
@@ -408,13 +369,8 @@ export default function MyLinkPage() {
     e.preventDefault();
     e.stopPropagation();
     if (typeof id === 'string' && currentUid) {
-      toggleLinkFavoriteInFirestore(id, currentFavorite, currentUid);
+      toggleFavoriteMutation.mutate({ id, currentFavorite });
     }
-    setFirestoreLinks((prev) =>
-      prev.map((item) =>
-        item.id === id ? { ...item, isFavorite: !item.isFavorite } : item
-      )
-    );
   };
 
   // 공통 입력 검증 및 태그 파싱 헬퍼 (추가/수정 동일 적용)
@@ -459,7 +415,7 @@ export default function MyLinkPage() {
     setEditingId(null);
   };
 
-  // 인라인 링크 수정 제출 핸들러 (Firestore: users/anonymous/links 업데이트 및 목록 갱신)
+  // 인라인 링크 수정 제출 핸들러 (TanStack Query mutation + 목록 무효화)
   const handleEditLinkSubmit = async (e: React.FormEvent, id: string) => {
     e.preventDefault();
     const validationError = validateLinkInput(editTitle, editUrl);
@@ -468,11 +424,10 @@ export default function MyLinkPage() {
       return;
     }
 
-    setIsUpdating(true);
     try {
-      await updateLinkInFirestore(
+      await updateLinkMutation.mutateAsync({
         id,
-        {
+        input: {
           title: editTitle,
           url: editUrl,
           category: editCategory,
@@ -480,17 +435,13 @@ export default function MyLinkPage() {
           tags: parseTagsInput(editTags),
           isFavorite: editIsFavorite,
         },
-        currentUid
-      );
+      });
 
-      await loadLinks(false);
       setEditingId(null);
       showToast('링크가 수정되었습니다.');
     } catch (error: any) {
       console.error('Failed to update link in Firestore:', error);
       showToast(`수정 오류: ${error?.message || 'Firestore 수정에 실패했습니다.'}`);
-    } finally {
-      setIsUpdating(false);
     }
   };
 
@@ -501,27 +452,23 @@ export default function MyLinkPage() {
     setDeleteTarget({ id, title });
   };
 
-  // 삭제 확인 모달에서 최종 삭제 실행 핸들러 (Firestore 연동)
+  // 삭제 확인 모달에서 최종 삭제 실행 핸들러 (TanStack Query mutation)
   const confirmDeleteLink = async () => {
     if (!deleteTarget) return;
 
-    setIsDeleting(true);
     try {
-      await deleteLinkFromFirestore(deleteTarget.id, currentUid);
+      await deleteLinkMutation.mutateAsync(deleteTarget.id);
       if (editingId === deleteTarget.id) {
         setEditingId(null);
       }
-      await loadLinks(false);
       setDeleteTarget(null);
       showToast('링크가 삭제되었습니다.');
     } catch (err: any) {
       showToast(`삭제 실패: ${err?.message || '오류 발생'}`);
-    } finally {
-      setIsDeleting(false);
     }
   };
 
-  // 새 링크 추가 제출 핸들러 (Firestore: users/anonymous/links 저장 및 목록 갱신)
+  // 새 링크 추가 제출 핸들러 (TanStack Query mutation + 목록 무효화)
   const handleAddLinkSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const validationError = validateLinkInput(newTitle, newUrl);
@@ -530,21 +477,15 @@ export default function MyLinkPage() {
       return;
     }
 
-    setIsSubmitting(true);
     try {
-      await addLinkToFirestore(
-        {
-          title: newTitle,
-          url: newUrl,
-          category: newCategory,
-          description: newDescription,
-          tags: parseTagsInput(newTags),
-          isFavorite: newIsFavorite,
-        },
-        currentUid
-      );
-
-      await loadLinks(false);
+      await addLinkMutation.mutateAsync({
+        title: newTitle,
+        url: newUrl,
+        category: newCategory,
+        description: newDescription,
+        tags: parseTagsInput(newTags),
+        isFavorite: newIsFavorite,
+      });
 
       showToast('새 링크가 저장되었습니다.');
       setNewTitle('');
@@ -557,8 +498,6 @@ export default function MyLinkPage() {
     } catch (error: any) {
       console.error('Failed to add link to Firestore:', error);
       showToast(`저장 오류: ${error?.message || 'Firestore 저장에 실패했습니다.'}`);
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
@@ -569,15 +508,11 @@ export default function MyLinkPage() {
       return;
     }
     if (!confirm(`샘플 링크 6개를 Firestore(${currentCollectionPath})로 등록하시겠습니까?`)) return;
-    setIsSeeding(true);
     try {
-      const count = await seedDummyLinksToFirestore(currentUid);
-      await loadLinks(false, currentUid);
+      const count = await seedLinksMutation.mutateAsync();
       showToast(`${count}개의 링크가 등록되었습니다.`);
     } catch (err: any) {
       showToast(`등록 실패: ${err?.message || '오류 발생'}`);
-    } finally {
-      setIsSeeding(false);
     }
   };
 
@@ -785,21 +720,33 @@ export default function MyLinkPage() {
             </p>
           )}
 
-          {/* 슬로건 Callout 카드 */}
-          <div className="w-full px-4 py-3.5 bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] rounded-[12px] mb-3 text-center">
-            <p className="text-[16px] font-extrabold text-[var(--vds-on-view-primary)] tracking-tight">
-              “{PROFILE_INFO.slogan}”
-            </p>
-            <div className="mt-2.5 space-y-1.5 text-left">
-              <div className="flex justify-between text-[12px] text-[var(--vds-on-view2)] font-medium">
-                <span>전역 갈망 지수</span>
-                <span className="text-[var(--vds-on-view-primary)] font-bold">99.9%</span>
+          {/* 선택형 반응형 지수 카드 (프로필 설정에서 켠 경우에만 표시) */}
+          {user && userProfile?.showStatusGauge && userProfile.statusGaugeLabel && (
+            <button
+              type="button"
+              onClick={() => openProfileModal('statusGauge')}
+              title="터치 또는 클릭하여 반응형 지수 수정"
+              className="group w-full px-4 py-3.5 bg-[var(--vds-surface1)] hover:border-[var(--vds-outline2)] border border-[var(--vds-outline1)] rounded-[12px] mb-3 text-left transition-colors cursor-pointer"
+            >
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--vds-on-view2)] font-medium">
+                  <span className="truncate">{userProfile.statusGaugeLabel}</span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[var(--vds-on-view-primary)] font-bold">
+                      {userProfile.statusGaugeValue}%
+                    </span>
+                    <Pencil className="w-3 h-3 text-[var(--vds-on-view3)] opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity" />
+                  </div>
+                </div>
+                <div className="w-full bg-[var(--vds-outline2)] rounded-full h-1.5 overflow-hidden">
+                  <div
+                    className="bg-[var(--vds-primary)] h-1.5 rounded-full transition-all duration-300"
+                    style={{ width: `${userProfile.statusGaugeValue}%` }}
+                  />
+                </div>
               </div>
-              <div className="w-full bg-[var(--vds-outline2)] rounded-full h-1.5 overflow-hidden">
-                <div className="bg-[var(--vds-primary)] h-1.5 rounded-full w-[99.9%]" />
-              </div>
-            </div>
-          </div>
+            </button>
+          )}
 
           {user ? (
             <button
@@ -933,14 +880,14 @@ export default function MyLinkPage() {
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={() => loadLinks(false)}
+                onClick={() => refetchLinks()}
                 title="목록 새로고침"
                 aria-label="목록 새로고침"
                 className="min-h-[44px] min-w-[44px] bg-[var(--vds-surface1)] hover:border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] border border-[var(--vds-outline1)] flex items-center justify-center transition-colors cursor-pointer"
               >
                 <RefreshCw
                   className={`w-4 h-4 ${
-                    isFirestoreLoading ? 'animate-spin text-[var(--vds-primary)]' : ''
+                    isRefreshingLinks ? 'animate-spin text-[var(--vds-primary)]' : ''
                   }`}
                 />
               </button>
@@ -1666,10 +1613,13 @@ export default function MyLinkPage() {
           defaultBio={PROFILE_INFO.bio}
           defaultWebsiteUrl={PROFILE_INFO.socials.github}
           initialFocusField={profileFocusField}
-          onProfileUpdated={(updated) => {
-            setUserProfile(updated);
+          onProfileUpdated={() => {
             setAvatarError(false);
             showToast('프로필이 수정되었습니다.');
+          }}
+          onProfileUpdateError={(message) => {
+            setAvatarError(false);
+            showToast(`수정 실패 (원상 복구됨): ${message}`);
           }}
         />
       )}

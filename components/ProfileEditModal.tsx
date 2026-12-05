@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
+  Gauge,
   Globe,
   Image as ImageIcon,
   Loader2,
@@ -13,21 +14,25 @@ import {
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import {
-  checkDisplayNameAvailability,
   DisplayNameStatus,
+  normalizeAndValidateProfileInput,
   normalizeDisplayName,
-  updateUserProfile,
   UserProfile,
   validateDisplayName,
 } from '../lib/profile';
 import { formatUrl } from '../lib/links';
+import {
+  useCheckDisplayNameMutation,
+  useUpdateProfileMutation,
+} from '../hooks/useMyLinkQueries';
 
 export type ProfileEditFocusField =
   | 'displayName'
   | 'photoURL'
   | 'title'
   | 'bio'
-  | 'websiteUrl';
+  | 'websiteUrl'
+  | 'statusGauge';
 
 interface ProfileEditModalProps {
   isOpen: boolean;
@@ -39,7 +44,8 @@ interface ProfileEditModalProps {
   defaultBio?: string;
   defaultWebsiteUrl?: string;
   initialFocusField?: ProfileEditFocusField;
-  onProfileUpdated: (updated: UserProfile) => void;
+  onProfileUpdated: () => void;
+  onProfileUpdateError?: (message: string) => void;
 }
 
 export default function ProfileEditModal({
@@ -53,6 +59,7 @@ export default function ProfileEditModal({
   defaultWebsiteUrl = '',
   initialFocusField = 'displayName',
   onProfileUpdated,
+  onProfileUpdateError,
 }: ProfileEditModalProps) {
   const initialDisplayName =
     currentProfile?.displayName?.trim() || fallbackDisplayName;
@@ -64,18 +71,35 @@ export default function ProfileEditModal({
   const initialWebsiteUrl = currentProfile
     ? currentProfile.websiteUrl
     : defaultWebsiteUrl;
+  const initialShowStatusGauge = currentProfile
+    ? currentProfile.showStatusGauge
+    : false;
+  const initialStatusGaugeLabel = currentProfile
+    ? currentProfile.statusGaugeLabel
+    : '';
+  const initialStatusGaugeValue = currentProfile
+    ? currentProfile.statusGaugeValue
+    : 80;
 
   const displayNameInputRef = useRef<HTMLInputElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const bioInputRef = useRef<HTMLTextAreaElement>(null);
   const photoURLInputRef = useRef<HTMLInputElement>(null);
   const websiteUrlInputRef = useRef<HTMLInputElement>(null);
+  const statusGaugeLabelInputRef = useRef<HTMLInputElement>(null);
 
   const [displayName, setDisplayName] = useState(initialDisplayName);
   const [title, setTitle] = useState(initialTitle);
   const [bio, setBio] = useState(initialBio);
   const [photoURL, setPhotoURL] = useState(initialPhotoURL);
   const [websiteUrl, setWebsiteUrl] = useState(initialWebsiteUrl);
+  const [showStatusGauge, setShowStatusGauge] = useState(initialShowStatusGauge);
+  const [statusGaugeLabel, setStatusGaugeLabel] = useState(
+    initialStatusGaugeLabel
+  );
+  const [statusGaugeValue, setStatusGaugeValue] = useState<number>(
+    initialStatusGaugeValue
+  );
   const [previewImgError, setPreviewImgError] = useState(false);
 
   const [nameStatus, setNameStatus] = useState<DisplayNameStatus>('same');
@@ -86,8 +110,11 @@ export default function ProfileEditModal({
     normalizeDisplayName(initialDisplayName)
   );
 
-  const [isSaving, setIsSaving] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const checkDisplayNameMutation = useCheckDisplayNameMutation();
+  const updateProfileMutation = useUpdateProfileMutation();
+  const isSaving = updateProfileMutation.isPending;
 
   // 모달이 열릴 때마다 현재 프로필 값으로 초기화 + 선택한 필드로 포커스 이동
   useEffect(() => {
@@ -101,6 +128,15 @@ export default function ProfileEditModal({
     );
     setWebsiteUrl(
       currentProfile ? currentProfile.websiteUrl : defaultWebsiteUrl
+    );
+    setShowStatusGauge(
+      currentProfile ? currentProfile.showStatusGauge : false
+    );
+    setStatusGaugeLabel(
+      currentProfile ? currentProfile.statusGaugeLabel : ''
+    );
+    setStatusGaugeValue(
+      currentProfile ? currentProfile.statusGaugeValue : 80
     );
     setPreviewImgError(false);
     setSubmitError(null);
@@ -118,6 +154,7 @@ export default function ProfileEditModal({
         title: titleInputRef.current,
         bio: bioInputRef.current,
         websiteUrl: websiteUrlInputRef.current,
+        statusGauge: statusGaugeLabelInputRef.current,
       };
       targetMap[initialFocusField]?.focus();
     }, 40);
@@ -147,12 +184,18 @@ export default function ProfileEditModal({
     ? formatUrl(initialWebsiteUrl)
     : '';
 
+  const normalizedCurrentGaugeValue =
+    Math.round(Math.min(100, Math.max(0, statusGaugeValue || 0)) * 10) / 10;
+
   const hasChanges =
     displayName.trim() !== initialDisplayName.trim() ||
     title.trim() !== initialTitle.trim() ||
     bio.trim() !== initialBio.trim() ||
     photoURL.trim() !== initialPhotoURL.trim() ||
-    normalizedCurrentWebsite !== normalizedInitialWebsite;
+    normalizedCurrentWebsite !== normalizedInitialWebsite ||
+    showStatusGauge !== initialShowStatusGauge ||
+    statusGaugeLabel.trim() !== initialStatusGaugeLabel.trim() ||
+    normalizedCurrentGaugeValue !== initialStatusGaugeValue;
 
   const isNameVerified =
     isSameAsInitial ||
@@ -195,11 +238,11 @@ export default function ProfileEditModal({
     setNameStatus('checking');
     setNameMessage('중복 여부를 확인하는 중...');
 
-    const result = await checkDisplayNameAvailability(
+    const result = await checkDisplayNameMutation.mutateAsync({
       displayName,
-      user.uid,
-      initialDisplayName
-    );
+      currentUid: user.uid,
+      currentDisplayName: initialDisplayName,
+    });
     setNameStatus(result.status);
     setNameMessage(result.message);
     if (result.status === 'available' || result.status === 'same') {
@@ -207,18 +250,11 @@ export default function ProfileEditModal({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
 
     if (!hasChanges) {
-      return;
-    }
-
-    const validationError = validateDisplayName(displayName);
-    if (validationError) {
-      setNameStatus('invalid');
-      setNameMessage(validationError);
       return;
     }
 
@@ -227,31 +263,57 @@ export default function ProfileEditModal({
       return;
     }
 
-    setIsSaving(true);
     try {
-      const updated = await updateUserProfile(user, {
+      normalizeAndValidateProfileInput({
         displayName,
         title,
         bio,
         photoURL,
         websiteUrl,
+        showStatusGauge,
+        statusGaugeLabel,
+        statusGaugeValue: normalizedCurrentGaugeValue,
       });
-      onProfileUpdated(updated);
-      onClose();
-    } catch (error: any) {
-      console.error('Failed to update profile:', error);
-      const message =
-        error?.code === 'permission-denied'
-          ? 'Firestore 권한 설정으로 프로필을 저장하지 못했습니다. (users, displayNames 쓰기 권한 확인 필요)'
-          : error?.message || '프로필 저장 중 오류가 발생했습니다.';
-      setSubmitError(message);
-      if (message.includes('이미 다른 사용자가 사용 중인')) {
-        setNameStatus('taken');
-        setNameMessage(message);
+    } catch (validationError: any) {
+      const msg = validationError?.message || '입력값을 확인해주세요.';
+      if (validateDisplayName(displayName)) {
+        setNameStatus('invalid');
+        setNameMessage(msg);
+      } else {
+        setSubmitError(msg);
       }
-    } finally {
-      setIsSaving(false);
+      return;
     }
+
+    // 낙관적 업데이트: 캐시 및 상단 UI 즉시 반영 후 모달을 닫고 백그라운드에서 Firestore 동기화
+    updateProfileMutation.mutate(
+      {
+        user,
+        input: {
+          displayName,
+          title,
+          bio,
+          photoURL,
+          websiteUrl,
+          showStatusGauge,
+          statusGaugeLabel,
+          statusGaugeValue: normalizedCurrentGaugeValue,
+        },
+      },
+      {
+        onError: (error: any) => {
+          console.error('Failed to update profile:', error);
+          const message =
+            error?.code === 'permission-denied'
+              ? 'Firestore 권한 설정으로 프로필을 저장하지 못했습니다. (users, displayNames 쓰기 권한 확인 필요)'
+              : error?.message || '프로필 저장에 실패해 이전 정보로 복구되었습니다.';
+          onProfileUpdateError?.(message);
+        },
+      }
+    );
+
+    onProfileUpdated();
+    onClose();
   };
 
   const previewInitial = (displayName.trim() || fallbackDisplayName || 'U')
@@ -467,6 +529,108 @@ export default function ProfileEditModal({
               onChange={(e) => setWebsiteUrl(e.target.value)}
               className="w-full min-h-[44px] px-3.5 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
             />
+          </div>
+
+          {/* 반응형 상태 지수 카드 (선택 사항) */}
+          <div className="rounded-[12px] bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="profile-status-gauge-toggle"
+                className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--vds-on-view1)] cursor-pointer"
+              >
+                <Gauge className="w-4 h-4 text-[var(--vds-primary)]" />
+                <span>반응형 지수 카드 표시 (선택)</span>
+              </label>
+              <input
+                id="profile-status-gauge-toggle"
+                type="checkbox"
+                checked={showStatusGauge}
+                onChange={(e) => setShowStatusGauge(e.target.checked)}
+                className="w-4 h-4 rounded accent-[var(--vds-primary)] cursor-pointer"
+              />
+            </div>
+
+            {showStatusGauge && (
+              <div className="space-y-3 pt-2 border-t border-[var(--vds-outline1)]">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[12px] text-[var(--vds-on-view2)] font-medium">
+                      지수 이름 <span className="text-[var(--vds-primary)]">*</span>
+                    </label>
+                    <span className="text-[11px] text-[var(--vds-on-view3)]">
+                      {statusGaugeLabel.length}/30
+                    </span>
+                  </div>
+                  <input
+                    ref={statusGaugeLabelInputRef}
+                    type="text"
+                    maxLength={30}
+                    placeholder="예: 프로젝트 진행률, 오늘의 집중도"
+                    value={statusGaugeLabel}
+                    onChange={(e) => setStatusGaugeLabel(e.target.value)}
+                    className="w-full min-h-[44px] px-3.5 bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="text-[12px] text-[var(--vds-on-view2)] font-medium">
+                      지수 수치 (%)
+                    </label>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={0.1}
+                        value={statusGaugeValue}
+                        onChange={(e) => {
+                          const parsed = parseFloat(e.target.value);
+                          setStatusGaugeValue(
+                            isNaN(parsed)
+                              ? 0
+                              : Math.min(100, Math.max(0, parsed))
+                          );
+                        }}
+                        className="w-20 min-h-[34px] px-2 text-right bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] text-[12px] font-bold focus:outline-none focus:border-[var(--vds-primary)]"
+                      />
+                      <span className="text-[12px] font-bold text-[var(--vds-on-view-primary)]">
+                        %
+                      </span>
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={0.5}
+                    value={normalizedCurrentGaugeValue}
+                    onChange={(e) =>
+                      setStatusGaugeValue(parseFloat(e.target.value))
+                    }
+                    className="w-full accent-[var(--vds-primary)] cursor-pointer"
+                  />
+                </div>
+
+                {/* 미리보기 바 */}
+                <div className="rounded-[8px] bg-[var(--vds-surface2)] border border-[var(--vds-outline1)] p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[12px]">
+                    <span className="text-[var(--vds-on-view2)] font-medium truncate">
+                      {statusGaugeLabel.trim() || '지수 이름 미리보기'}
+                    </span>
+                    <span className="text-[var(--vds-on-view-primary)] font-bold shrink-0">
+                      {normalizedCurrentGaugeValue}%
+                    </span>
+                  </div>
+                  <div className="w-full bg-[var(--vds-outline2)] rounded-full h-1.5 overflow-hidden">
+                    <div
+                      className="bg-[var(--vds-primary)] h-1.5 rounded-full transition-all"
+                      style={{ width: `${normalizedCurrentGaugeValue}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* 액션 버튼 */}

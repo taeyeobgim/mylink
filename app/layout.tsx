@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import QueryProvider from "../components/QueryProvider";
 
 export const metadata: Metadata = {
   title: "마이링크 (MyLink) | 김태엽 (@taeyeobgim)",
@@ -18,7 +19,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         />
       </head>
       <body className="min-h-full flex flex-col bg-[var(--vds-bg)] text-[var(--vds-on-view1)]">
-        {children}
+        <QueryProvider>{children}</QueryProvider>
       </body>
     </html>
   );
