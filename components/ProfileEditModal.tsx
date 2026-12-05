@@ -1,0 +1,509 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Check,
+  CheckCircle2,
+  Globe,
+  Image as ImageIcon,
+  Loader2,
+  ShieldAlert,
+  UserCog,
+  X,
+} from 'lucide-react';
+import { User } from 'firebase/auth';
+import {
+  checkDisplayNameAvailability,
+  DisplayNameStatus,
+  normalizeDisplayName,
+  updateUserProfile,
+  UserProfile,
+  validateDisplayName,
+} from '../lib/profile';
+import { formatUrl } from '../lib/links';
+
+export type ProfileEditFocusField =
+  | 'displayName'
+  | 'photoURL'
+  | 'title'
+  | 'bio'
+  | 'websiteUrl';
+
+interface ProfileEditModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  user: User;
+  currentProfile: UserProfile | null;
+  fallbackDisplayName: string;
+  defaultTitle?: string;
+  defaultBio?: string;
+  defaultWebsiteUrl?: string;
+  initialFocusField?: ProfileEditFocusField;
+  onProfileUpdated: (updated: UserProfile) => void;
+}
+
+export default function ProfileEditModal({
+  isOpen,
+  onClose,
+  user,
+  currentProfile,
+  fallbackDisplayName,
+  defaultTitle = '',
+  defaultBio = '',
+  defaultWebsiteUrl = '',
+  initialFocusField = 'displayName',
+  onProfileUpdated,
+}: ProfileEditModalProps) {
+  const initialDisplayName =
+    currentProfile?.displayName?.trim() || fallbackDisplayName;
+  const initialTitle = currentProfile ? currentProfile.title : defaultTitle;
+  const initialBio = currentProfile ? currentProfile.bio : defaultBio;
+  const initialPhotoURL = currentProfile
+    ? currentProfile.photoURL
+    : user.photoURL || '';
+  const initialWebsiteUrl = currentProfile
+    ? currentProfile.websiteUrl
+    : defaultWebsiteUrl;
+
+  const displayNameInputRef = useRef<HTMLInputElement>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
+  const bioInputRef = useRef<HTMLTextAreaElement>(null);
+  const photoURLInputRef = useRef<HTMLInputElement>(null);
+  const websiteUrlInputRef = useRef<HTMLInputElement>(null);
+
+  const [displayName, setDisplayName] = useState(initialDisplayName);
+  const [title, setTitle] = useState(initialTitle);
+  const [bio, setBio] = useState(initialBio);
+  const [photoURL, setPhotoURL] = useState(initialPhotoURL);
+  const [websiteUrl, setWebsiteUrl] = useState(initialWebsiteUrl);
+  const [previewImgError, setPreviewImgError] = useState(false);
+
+  const [nameStatus, setNameStatus] = useState<DisplayNameStatus>('same');
+  const [nameMessage, setNameMessage] = useState<string>(
+    '현재 사용 중인 Display Name입니다.'
+  );
+  const [checkedNormalizedName, setCheckedNormalizedName] = useState<string>(
+    normalizeDisplayName(initialDisplayName)
+  );
+
+  const [isSaving, setIsSaving] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  // 모달이 열릴 때마다 현재 프로필 값으로 초기화 + 선택한 필드로 포커스 이동
+  useEffect(() => {
+    if (!isOpen) return;
+    const initName = currentProfile?.displayName?.trim() || fallbackDisplayName;
+    setDisplayName(initName);
+    setTitle(currentProfile ? currentProfile.title : defaultTitle);
+    setBio(currentProfile ? currentProfile.bio : defaultBio);
+    setPhotoURL(
+      currentProfile ? currentProfile.photoURL : user.photoURL || ''
+    );
+    setWebsiteUrl(
+      currentProfile ? currentProfile.websiteUrl : defaultWebsiteUrl
+    );
+    setPreviewImgError(false);
+    setSubmitError(null);
+    setCheckedNormalizedName(normalizeDisplayName(initName));
+    setNameStatus('same');
+    setNameMessage('현재 사용 중인 Display Name입니다.');
+
+    const focusTimer = setTimeout(() => {
+      const targetMap: Record<
+        ProfileEditFocusField,
+        HTMLInputElement | HTMLTextAreaElement | null
+      > = {
+        displayName: displayNameInputRef.current,
+        photoURL: photoURLInputRef.current,
+        title: titleInputRef.current,
+        bio: bioInputRef.current,
+        websiteUrl: websiteUrlInputRef.current,
+      };
+      targetMap[initialFocusField]?.focus();
+    }, 40);
+
+    return () => clearTimeout(focusTimer);
+  }, [
+    isOpen,
+    currentProfile,
+    fallbackDisplayName,
+    defaultTitle,
+    defaultBio,
+    defaultWebsiteUrl,
+    initialFocusField,
+    user.photoURL,
+  ]);
+
+  if (!isOpen) return null;
+
+  const isSameAsInitial =
+    normalizeDisplayName(displayName) ===
+    normalizeDisplayName(initialDisplayName);
+
+  const normalizedCurrentWebsite = websiteUrl.trim()
+    ? formatUrl(websiteUrl)
+    : '';
+  const normalizedInitialWebsite = initialWebsiteUrl.trim()
+    ? formatUrl(initialWebsiteUrl)
+    : '';
+
+  const hasChanges =
+    displayName.trim() !== initialDisplayName.trim() ||
+    title.trim() !== initialTitle.trim() ||
+    bio.trim() !== initialBio.trim() ||
+    photoURL.trim() !== initialPhotoURL.trim() ||
+    normalizedCurrentWebsite !== normalizedInitialWebsite;
+
+  const isNameVerified =
+    isSameAsInitial ||
+    ((nameStatus === 'available' || nameStatus === 'same') &&
+      checkedNormalizedName === normalizeDisplayName(displayName));
+
+  const handleDisplayNameChange = (value: string) => {
+    setDisplayName(value);
+    setSubmitError(null);
+
+    const trimmedError = validateDisplayName(value);
+    if (trimmedError) {
+      setNameStatus('invalid');
+      setNameMessage(trimmedError);
+      return;
+    }
+
+    if (
+      normalizeDisplayName(value) === normalizeDisplayName(initialDisplayName)
+    ) {
+      setNameStatus('same');
+      setNameMessage('현재 사용 중인 Display Name입니다.');
+      setCheckedNormalizedName(normalizeDisplayName(value));
+      return;
+    }
+
+    setNameStatus('idle');
+    setNameMessage('변경한 Display Name의 중복 확인을 진행해주세요.');
+  };
+
+  const handleCheckDuplicate = async () => {
+    setSubmitError(null);
+    const validationError = validateDisplayName(displayName);
+    if (validationError) {
+      setNameStatus('invalid');
+      setNameMessage(validationError);
+      return;
+    }
+
+    setNameStatus('checking');
+    setNameMessage('중복 여부를 확인하는 중...');
+
+    const result = await checkDisplayNameAvailability(
+      displayName,
+      user.uid,
+      initialDisplayName
+    );
+    setNameStatus(result.status);
+    setNameMessage(result.message);
+    if (result.status === 'available' || result.status === 'same') {
+      setCheckedNormalizedName(normalizeDisplayName(displayName));
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitError(null);
+
+    if (!hasChanges) {
+      return;
+    }
+
+    const validationError = validateDisplayName(displayName);
+    if (validationError) {
+      setNameStatus('invalid');
+      setNameMessage(validationError);
+      return;
+    }
+
+    if (!isNameVerified) {
+      setSubmitError('Display Name 중복 확인을 먼저 완료해주세요.');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const updated = await updateUserProfile(user, {
+        displayName,
+        title,
+        bio,
+        photoURL,
+        websiteUrl,
+      });
+      onProfileUpdated(updated);
+      onClose();
+    } catch (error: any) {
+      console.error('Failed to update profile:', error);
+      const message =
+        error?.code === 'permission-denied'
+          ? 'Firestore 권한 설정으로 프로필을 저장하지 못했습니다. (users, displayNames 쓰기 권한 확인 필요)'
+          : error?.message || '프로필 저장 중 오류가 발생했습니다.';
+      setSubmitError(message);
+      if (message.includes('이미 다른 사용자가 사용 중인')) {
+        setNameStatus('taken');
+        setNameMessage(message);
+      }
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const previewInitial = (displayName.trim() || fallbackDisplayName || 'U')
+    .slice(0, 1)
+    .toUpperCase();
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/60 backdrop-blur-[2px]"
+      onClick={() => !isSaving && onClose()}
+    >
+      <div
+        className="relative w-full max-w-md bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] rounded-t-[20px] sm:rounded-[16px] p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* 모바일 바텀시트 핸들 */}
+        <div className="w-10 h-1 rounded-full bg-[var(--vds-outline2)] mx-auto sm:hidden" />
+
+        {/* 모달 헤더 */}
+        <div className="flex items-center justify-between pb-3 border-b border-[var(--vds-outline1)]">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-[8px] bg-[var(--vds-primary-container)] text-[var(--vds-on-view-primary)] flex items-center justify-center">
+              <UserCog className="w-4 h-4" />
+            </div>
+            <div className="text-left">
+              <h3 className="text-[16px] font-bold text-[var(--vds-on-view1)]">
+                프로필 수정
+              </h3>
+              <p className="text-[11px] text-[var(--vds-on-view3)]">
+                프로필에 표시되는 내 정보를 수정합니다
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSaving}
+            aria-label="닫기"
+            className="min-h-[36px] min-w-[36px] flex items-center justify-center text-[var(--vds-on-view2)] hover:text-[var(--vds-on-view1)] rounded-[8px] hover:bg-[var(--vds-surface1)] transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* 아바타 미리보기 */}
+        <div className="flex items-center gap-3 p-3 rounded-[12px] bg-[var(--vds-surface1)] border border-[var(--vds-outline1)]">
+          {photoURL.trim() && !previewImgError ? (
+            <img
+              src={photoURL.trim()}
+              alt="프로필 미리보기"
+              referrerPolicy="no-referrer"
+              onError={() => setPreviewImgError(true)}
+              className="w-12 h-12 rounded-full object-cover border border-[var(--vds-outline2)] shrink-0"
+            />
+          ) : (
+            <div className="w-12 h-12 rounded-full bg-[var(--vds-primary-container)] text-[var(--vds-on-view-primary)] border border-[var(--vds-outline1)] flex items-center justify-center text-[16px] font-extrabold shrink-0">
+              {previewInitial}
+            </div>
+          )}
+          <div className="min-w-0 text-left">
+            <p className="text-[14px] font-extrabold text-[var(--vds-on-view1)] truncate">
+              {displayName.trim() || fallbackDisplayName}
+            </p>
+            <p className="text-[12px] text-[var(--vds-on-view2)] truncate">
+              {title.trim() || user.email || '직함/상태 미입력'}
+            </p>
+          </div>
+        </div>
+
+        {/* 에러 배너 */}
+        {submitError && (
+          <div className="bg-[var(--vds-error-container)] border border-[var(--vds-error)]/30 rounded-[8px] px-3 py-2.5 flex items-center gap-2 text-left text-[12px] font-medium text-[var(--vds-error)]">
+            <ShieldAlert className="w-4 h-4 shrink-0" />
+            <span>{submitError}</span>
+          </div>
+        )}
+
+        {/* 입력 폼 */}
+        <form onSubmit={handleSubmit} className="space-y-3.5 text-left text-[13px]">
+          {/* Display Name + 중복 확인 */}
+          <div>
+            <label className="block text-[12px] text-[var(--vds-on-view2)] font-medium mb-1">
+              Display Name <span className="text-[var(--vds-primary)]">*</span>
+            </label>
+            <div className="flex gap-2">
+              <input
+                ref={displayNameInputRef}
+                type="text"
+                required
+                maxLength={20}
+                placeholder="2~20자 닉네임 입력"
+                value={displayName}
+                onChange={(e) => handleDisplayNameChange(e.target.value)}
+                className="flex-1 min-w-0 min-h-[44px] px-3.5 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
+              />
+              <button
+                type="button"
+                onClick={handleCheckDuplicate}
+                disabled={
+                  nameStatus === 'checking' ||
+                  isSaving ||
+                  !!validateDisplayName(displayName)
+                }
+                className="min-h-[44px] px-3.5 rounded-[8px] border border-[var(--vds-outline2)] bg-[var(--vds-surface1)] hover:border-[var(--vds-primary)] text-[12px] font-bold text-[var(--vds-on-view1)] inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {nameStatus === 'checking' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[var(--vds-primary)]" />
+                )}
+                <span>중복 확인</span>
+              </button>
+            </div>
+
+            {/* 중복 확인 결과 Callout (VDS Callout 규격) */}
+            {nameMessage && (
+              <div
+                className={`mt-2 rounded-[8px] px-3 py-2 text-[12px] font-medium flex items-center gap-1.5 border ${
+                  nameStatus === 'available' || nameStatus === 'same'
+                    ? 'bg-[var(--vds-success-container)] border-[var(--vds-success)]/30 text-[var(--vds-success)]'
+                    : nameStatus === 'taken' ||
+                        nameStatus === 'invalid' ||
+                        nameStatus === 'error'
+                      ? 'bg-[var(--vds-error-container)] border-[var(--vds-error)]/30 text-[var(--vds-error)]'
+                      : 'bg-[var(--vds-surface1)] border-[var(--vds-outline1)] text-[var(--vds-on-view2)]'
+                }`}
+              >
+                {(nameStatus === 'available' || nameStatus === 'same') && (
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                )}
+                {(nameStatus === 'taken' ||
+                  nameStatus === 'invalid' ||
+                  nameStatus === 'error') && (
+                  <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>{nameMessage}</span>
+              </div>
+            )}
+          </div>
+
+          {/* 프로필 타이틀 (PRD 5.2: 최대 30자) */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-[12px] text-[var(--vds-on-view2)] font-medium">
+                프로필 타이틀 (선택)
+              </label>
+              <span className="text-[11px] text-[var(--vds-on-view3)]">
+                {title.length}/30
+              </span>
+            </div>
+            <input
+              ref={titleInputRef}
+              type="text"
+              maxLength={30}
+              placeholder="예: 프론트엔드 개발자, 대학생"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="w-full min-h-[44px] px-3.5 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
+            />
+          </div>
+
+          {/* 소개글 (PRD 5.2: 최대 120자) */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-[12px] text-[var(--vds-on-view2)] font-medium">
+                소개글 (선택)
+              </label>
+              <span className="text-[11px] text-[var(--vds-on-view3)]">
+                {bio.length}/120
+              </span>
+            </div>
+            <textarea
+              ref={bioInputRef}
+              rows={3}
+              maxLength={120}
+              placeholder="나를 소개하는 간단한 문구를 입력해보세요."
+              value={bio}
+              onChange={(e) => setBio(e.target.value)}
+              className="w-full px-3.5 py-2.5 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)] resize-none"
+            />
+          </div>
+
+          {/* 프로필 이미지 URL */}
+          <div>
+            <label className="flex items-center gap-1 text-[12px] text-[var(--vds-on-view2)] font-medium mb-1">
+              <ImageIcon className="w-3.5 h-3.5" />
+              <span>프로필 이미지 URL (선택)</span>
+            </label>
+            <input
+              ref={photoURLInputRef}
+              type="text"
+              placeholder="https://example.com/avatar.png"
+              value={photoURL}
+              onChange={(e) => {
+                setPhotoURL(e.target.value);
+                setPreviewImgError(false);
+              }}
+              className="w-full min-h-[44px] px-3.5 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
+            />
+          </div>
+
+          {/* 웹사이트 / GitHub URL */}
+          <div>
+            <label className="flex items-center gap-1 text-[12px] text-[var(--vds-on-view2)] font-medium mb-1">
+              <Globe className="w-3.5 h-3.5" />
+              <span>웹사이트 / GitHub URL (선택)</span>
+            </label>
+            <input
+              ref={websiteUrlInputRef}
+              type="text"
+              placeholder="예: https://github.com/username"
+              value={websiteUrl}
+              onChange={(e) => setWebsiteUrl(e.target.value)}
+              className="w-full min-h-[44px] px-3.5 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
+            />
+          </div>
+
+          {/* 액션 버튼 */}
+          <div className="flex items-center justify-between gap-2 pt-3 border-t border-[var(--vds-outline1)]">
+            <span className="text-[11px] text-[var(--vds-on-view3)]">
+              {!hasChanges ? '변경된 내용이 없습니다' : ''}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={isSaving}
+                className="min-h-[44px] px-4 rounded-[8px] bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] font-medium transition-colors cursor-pointer disabled:opacity-50"
+              >
+                취소
+              </button>
+              <button
+                type="submit"
+                disabled={isSaving || !isNameVerified || !hasChanges}
+                className="min-h-[44px] inline-flex items-center gap-1.5 px-5 rounded-[8px] bg-[var(--vds-primary)] hover:bg-[var(--vds-primary-hover)] text-[var(--vds-on-primary)] font-bold transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {isSaving ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>저장 중...</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-4 h-4" />
+                    <span>저장하기</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

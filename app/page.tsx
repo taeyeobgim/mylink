@@ -30,7 +30,7 @@ import {
   Moon,
   CheckCircle2,
   LogOut,
-  UserCheck,
+  Camera,
 } from 'lucide-react';
 import {
   onAuthStateChanged,
@@ -50,6 +50,10 @@ import {
   seedDummyLinksToFirestore,
   getLinksCollectionPath,
 } from '../lib/links';
+import { getUserProfile, UserProfile } from '../lib/profile';
+import ProfileEditModal, {
+  ProfileEditFocusField,
+} from '../components/ProfileEditModal';
 
 function GoogleIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
@@ -115,8 +119,37 @@ export default function MyLinkPage() {
 
   const currentUid = user?.uid ?? null;
   const currentCollectionPath = getLinksCollectionPath(currentUid);
-  const userDisplayName =
+
+  // 사용자 프로필 상태 (Firestore users/{uid})
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState<boolean>(false);
+  const [profileFocusField, setProfileFocusField] =
+    useState<ProfileEditFocusField>('displayName');
+  const [avatarError, setAvatarError] = useState<boolean>(false);
+
+  const fallbackDisplayName =
     user?.displayName?.trim() || user?.email?.split('@')[0] || '사용자';
+  const userDisplayName =
+    userProfile?.displayName?.trim() || fallbackDisplayName;
+  const userPhotoURL = userProfile
+    ? userProfile.photoURL
+    : user?.photoURL || '';
+
+  const displayProfileName = user ? userDisplayName : PROFILE_INFO.name;
+  const displayProfileTitle = userProfile
+    ? userProfile.title
+    : PROFILE_INFO.title;
+  const displayProfileBio = userProfile ? userProfile.bio : PROFILE_INFO.bio;
+  const displayProfileWebsite = userProfile
+    ? userProfile.websiteUrl
+    : PROFILE_INFO.socials.github;
+  const displayProfileEmail = user?.email || PROFILE_INFO.socials.email;
+
+  const openProfileModal = (field: ProfileEditFocusField = 'displayName') => {
+    if (!user) return;
+    setProfileFocusField(field);
+    setIsProfileModalOpen(true);
+  };
 
   // Firestore 데이터 및 로딩/에러 상태
   const [firestoreLinks, setFirestoreLinks] = useState<LinkItem[]>([]);
@@ -204,22 +237,40 @@ export default function MyLinkPage() {
     }
   };
 
+  // 1-1. Firestore (users/{user.uid}) 프로필 불러오기
+  const loadUserProfile = async (targetUid: string | null = currentUid) => {
+    if (!targetUid) {
+      setUserProfile(null);
+      return;
+    }
+    try {
+      const profile = await getUserProfile(targetUid);
+      setUserProfile(profile);
+      setAvatarError(false);
+    } catch (error) {
+      console.warn('Firestore load user profile warning:', error);
+    }
+  };
+
   useEffect(() => {
     if (isAuthLoading) return;
     setEditingId(null);
     setDeleteTarget(null);
     setIsAddModalOpen(false);
+    setIsProfileModalOpen(false);
     setSelectedCategory('전체');
     setSearchQuery('');
     setShowOnlyFavorites(false);
     if (!currentUid) {
       setFirestoreLinks([]);
+      setUserProfile(null);
       setFirestoreError(null);
       setIsFirestoreLoading(false);
       router.replace('/login');
       return;
     }
     loadLinks(true, currentUid);
+    loadUserProfile(currentUid);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUid, isAuthLoading, router]);
 
@@ -277,7 +328,7 @@ export default function MyLinkPage() {
     if (!isLiked) {
       setLikes((prev) => prev + 1);
       setIsLiked(true);
-      showToast('김태엽 님에게 전역 응원 하트가 전송되었습니다! (+1)');
+      showToast(`${displayProfileName}님에게 전역 응원 하트가 전송되었습니다! (+1)`);
     } else {
       setLikes((prev) => prev - 1);
       setIsLiked(false);
@@ -563,12 +614,15 @@ export default function MyLinkPage() {
               </div>
             ) : user ? (
               <div className="flex items-center gap-1.5">
-                <span
-                  className="text-[12px] font-bold text-[var(--vds-on-view1)] truncate max-w-[84px]"
-                  title={`${userDisplayName}님`}
+                <button
+                  type="button"
+                  onClick={() => openProfileModal('displayName')}
+                  className="group min-h-[36px] px-2 rounded-[8px] border border-transparent hover:border-[var(--vds-outline2)] hover:bg-[var(--vds-surface1)] text-[12px] font-bold text-[var(--vds-on-view1)] inline-flex items-center gap-1 max-w-[116px] transition-colors cursor-pointer"
+                  title="프로필 수정"
                 >
-                  {userDisplayName}님
-                </span>
+                  <span className="truncate">{userDisplayName}님</span>
+                  <Pencil className="w-3 h-3 text-[var(--vds-on-view3)] group-hover:text-[var(--vds-primary)] shrink-0 transition-colors" />
+                </button>
                 <button
                   type="button"
                   onClick={handleLogout}
@@ -631,29 +685,105 @@ export default function MyLinkPage() {
             <span>전역 예정 {dDay} (2027.02.10)</span>
           </div>
 
-          {/* 프로필 아바타 (원형 1:1 + Primary 링) */}
+          {/* 프로필 아바타 (원형 1:1 + Primary 링, 터치/호버 시 수정) */}
           <div className="relative mb-3">
-            <div className="w-24 h-24 rounded-full p-[3px] bg-[var(--vds-primary)]">
-              <div className="w-full h-full rounded-full bg-[var(--vds-surface2)] flex items-center justify-center text-[22px] font-extrabold text-[var(--vds-on-view1)] tracking-wider border-2 border-[var(--vds-bg)]">
-                태엽
+            {user ? (
+              <button
+                type="button"
+                onClick={() => openProfileModal('photoURL')}
+                aria-label="프로필 사진 및 정보 수정"
+                title="터치 또는 클릭하여 프로필 사진 수정"
+                className="group relative rounded-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vds-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--vds-bg)]"
+              >
+                <div className="w-24 h-24 rounded-full p-[3px] bg-[var(--vds-primary)] transition-transform group-hover:scale-[1.03]">
+                  <div className="relative w-full h-full rounded-full bg-[var(--vds-surface2)] flex items-center justify-center text-[22px] font-extrabold text-[var(--vds-on-view1)] tracking-wider border-2 border-[var(--vds-bg)] overflow-hidden">
+                    {userPhotoURL && !avatarError ? (
+                      <img
+                        src={userPhotoURL}
+                        alt={`${displayProfileName} 프로필`}
+                        referrerPolicy="no-referrer"
+                        onError={() => setAvatarError(true)}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span>{displayProfileName.slice(0, 2).toUpperCase()}</span>
+                    )}
+                    {/* 커서 호버 / 포커스 시 수정 오버레이 */}
+                    <span className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity flex flex-col items-center justify-center gap-0.5 text-white">
+                      <Camera className="w-5 h-5" />
+                      <span className="text-[11px] font-bold">수정</span>
+                    </span>
+                  </div>
+                </div>
+                <span
+                  className="absolute bottom-0.5 right-0.5 w-7 h-7 rounded-full bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] group-hover:border-[var(--vds-primary)] text-[var(--vds-on-view1)] group-hover:text-[var(--vds-primary)] flex items-center justify-center transition-colors"
+                  aria-hidden="true"
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                </span>
+              </button>
+            ) : (
+              <div className="relative">
+                <div className="w-24 h-24 rounded-full p-[3px] bg-[var(--vds-primary)]">
+                  <div className="w-full h-full rounded-full bg-[var(--vds-surface2)] flex items-center justify-center text-[22px] font-extrabold text-[var(--vds-on-view1)] tracking-wider border-2 border-[var(--vds-bg)]">
+                    태엽
+                  </div>
+                </div>
+                <span
+                  className="absolute bottom-1 right-1 bg-[var(--vds-success)] w-4 h-4 rounded-full border-2 border-[var(--vds-bg)]"
+                  title="복무 중 활성"
+                />
               </div>
-            </div>
-            <span
-              className="absolute bottom-1 right-1 bg-[var(--vds-success)] w-4 h-4 rounded-full border-2 border-[var(--vds-bg)]"
-              title="복무 중 활성"
-            />
+            )}
           </div>
 
-          {/* 이름 및 핸들 */}
-          <div className="flex items-center gap-1.5 mb-1">
-            <h1 className="text-[20px] font-extrabold text-[var(--vds-on-view1)] tracking-tight">
-              {PROFILE_INFO.name}
-            </h1>
+          {/* 이름 (터치/호버 시 수정) */}
+          <div className="flex items-center justify-center mb-1">
+            {user ? (
+              <button
+                type="button"
+                onClick={() => openProfileModal('displayName')}
+                title="터치 또는 클릭하여 이름 및 프로필 수정"
+                className="group inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-1 rounded-[10px] border border-transparent hover:border-[var(--vds-outline2)] hover:bg-[var(--vds-surface1)] focus-visible:outline-none focus-visible:border-[var(--vds-primary)] transition-all cursor-pointer max-w-full"
+              >
+                <h1 className="text-[20px] font-extrabold text-[var(--vds-on-view1)] tracking-tight truncate">
+                  {displayProfileName}
+                </h1>
+                <Pencil className="w-3.5 h-3.5 text-[var(--vds-on-view3)] group-hover:text-[var(--vds-primary)] transition-colors shrink-0" />
+                <span className="hidden group-hover:inline-flex group-focus-visible:inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--vds-primary-container)] text-[var(--vds-on-view-primary)] text-[11px] font-bold shrink-0">
+                  수정
+                </span>
+              </button>
+            ) : (
+              <h1 className="text-[20px] font-extrabold text-[var(--vds-on-view1)] tracking-tight">
+                {displayProfileName}
+              </h1>
+            )}
           </div>
 
-          <p className="text-[13px] font-medium text-[var(--vds-on-view2)] mb-3">
-            {PROFILE_INFO.title}
-          </p>
+          {user ? (
+            <button
+              type="button"
+              onClick={() => openProfileModal('title')}
+              title="터치 또는 클릭하여 타이틀 수정"
+              className="group inline-flex items-center gap-1 px-2.5 py-1 mb-2.5 rounded-[8px] border border-transparent hover:border-[var(--vds-outline1)] hover:bg-[var(--vds-surface1)] transition-colors cursor-pointer"
+            >
+              <span
+                className={`text-[13px] font-medium ${
+                  displayProfileTitle
+                    ? 'text-[var(--vds-on-view2)]'
+                    : 'text-[var(--vds-on-view3)]'
+                }`}
+              >
+                {displayProfileTitle || '프로필 타이틀 추가...'}
+              </span>
+              <Pencil className="w-3 h-3 text-[var(--vds-on-view3)] opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity shrink-0" />
+            </button>
+          ) : (
+            <p className="text-[13px] font-medium text-[var(--vds-on-view2)] mb-3">
+              {displayProfileTitle}
+            </p>
+          )}
 
           {/* 슬로건 Callout 카드 */}
           <div className="w-full px-4 py-3.5 bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] rounded-[12px] mb-3 text-center">
@@ -671,27 +801,53 @@ export default function MyLinkPage() {
             </div>
           </div>
 
-          <p className="text-[13px] leading-[1.4] text-[var(--vds-on-view2)] px-2 max-w-xs mb-4">
-            {PROFILE_INFO.bio}
-          </p>
+          {user ? (
+            <button
+              type="button"
+              onClick={() => openProfileModal('bio')}
+              title="터치 또는 클릭하여 소개글 수정"
+              className="group inline-flex items-center justify-center gap-1.5 px-3 py-1.5 mb-4 max-w-xs rounded-[8px] border border-transparent hover:border-[var(--vds-outline1)] hover:bg-[var(--vds-surface1)] transition-colors cursor-pointer"
+            >
+              <span
+                className={`text-[13px] leading-[1.4] break-words ${
+                  displayProfileBio
+                    ? 'text-[var(--vds-on-view2)]'
+                    : 'text-[var(--vds-on-view3)]'
+                }`}
+              >
+                {displayProfileBio || '소개글 추가하기...'}
+              </span>
+              <Pencil className="w-3 h-3 text-[var(--vds-on-view3)] opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity shrink-0" />
+            </button>
+          ) : (
+            <p className="text-[13px] leading-[1.4] text-[var(--vds-on-view2)] px-2 max-w-xs mb-4">
+              {displayProfileBio}
+            </p>
+          )}
 
           {/* SNS 및 프로필 액션 바 */}
           <div className="flex items-center gap-2 mb-5">
+            {displayProfileWebsite && (
+              <a
+                href={displayProfileWebsite}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="웹사이트 / GitHub"
+                className="min-h-[44px] min-w-[44px] rounded-full bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-center transition-colors"
+                title={displayProfileWebsite}
+              >
+                {displayProfileWebsite.toLowerCase().includes('github.com') ? (
+                  <GithubIcon className="w-4 h-4" />
+                ) : (
+                  <Globe className="w-4 h-4" />
+                )}
+              </a>
+            )}
             <a
-              href={PROFILE_INFO.socials.github}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="GitHub"
-              className="min-h-[44px] min-w-[44px] rounded-full bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-center transition-colors"
-              title="GitHub 프로필"
-            >
-              <GithubIcon className="w-4 h-4" />
-            </a>
-            <a
-              href={`mailto:${PROFILE_INFO.socials.email}`}
+              href={`mailto:${displayProfileEmail}`}
               aria-label="Email"
               className="min-h-[44px] min-w-[44px] rounded-full bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-center transition-colors"
-              title="이메일 보내기"
+              title={`${displayProfileEmail}로 이메일 보내기`}
             >
               <Mail className="w-4 h-4" />
             </a>
@@ -749,46 +905,6 @@ export default function MyLinkPage() {
           </section>
         ) : (
           <>
-            {/* 로그인 사용자 정보 & 개인화 마이페이지 카드 */}
-            <section className="w-full mb-4">
-              <div className="bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] rounded-[12px] p-3.5 flex items-center gap-3">
-                {user.photoURL ? (
-                  <img
-                    src={user.photoURL}
-                    alt={`${userDisplayName} 프로필`}
-                    referrerPolicy="no-referrer"
-                    className="w-11 h-11 rounded-full object-cover border border-[var(--vds-outline2)] shrink-0"
-                  />
-                ) : (
-                  <div className="w-11 h-11 rounded-full bg-[var(--vds-primary-container)] text-[var(--vds-on-view-primary)] border border-[var(--vds-outline1)] flex items-center justify-center text-[15px] font-extrabold shrink-0">
-                    {userDisplayName.slice(0, 1).toUpperCase()}
-                  </div>
-                )}
-                <div className="min-w-0 flex-1 text-left space-y-0.5">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[14px] font-extrabold text-[var(--vds-on-view1)] truncate">
-                      {userDisplayName}님의 마이페이지
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--vds-primary-container)] text-[var(--vds-on-view-primary)]">
-                      <UserCheck className="w-3 h-3" />
-                      <span>개인화 연결됨</span>
-                    </span>
-                  </div>
-                  {user.email && (
-                    <p className="text-[12px] text-[var(--vds-on-view2)] truncate">
-                      {user.email}
-                    </p>
-                  )}
-                  <p
-                    className="text-[11px] text-[var(--vds-on-view3)] font-mono truncate"
-                    title={currentCollectionPath}
-                  >
-                    경로: {currentCollectionPath}
-                  </p>
-                </div>
-              </div>
-            </section>
-
             {/* Firestore 관리 바 & Primary CTA */}
         <section className="w-full mb-4 space-y-2">
           <div className="bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] rounded-[12px] p-3 flex items-center justify-between gap-2">
@@ -1535,6 +1651,27 @@ export default function MyLinkPage() {
             </div>
           </div>
         </div>
+      )}
+      {/* ============================================================== */}
+      {/* 프로필 수정 ModalBottomSheet */}
+      {/* ============================================================== */}
+      {user && (
+        <ProfileEditModal
+          isOpen={isProfileModalOpen}
+          onClose={() => setIsProfileModalOpen(false)}
+          user={user}
+          currentProfile={userProfile}
+          fallbackDisplayName={fallbackDisplayName}
+          defaultTitle={PROFILE_INFO.title}
+          defaultBio={PROFILE_INFO.bio}
+          defaultWebsiteUrl={PROFILE_INFO.socials.github}
+          initialFocusField={profileFocusField}
+          onProfileUpdated={(updated) => {
+            setUserProfile(updated);
+            setAvatarError(false);
+            showToast('프로필이 수정되었습니다.');
+          }}
+        />
       )}
     </main>
   );
