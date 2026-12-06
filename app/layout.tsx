@@ -1,10 +1,50 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import QueryProvider from "../components/QueryProvider";
+import {
+  DEFAULT_DESCRIPTION,
+  DEFAULT_KEYWORDS,
+  DEFAULT_ROBOTS,
+  DEFAULT_TITLE,
+  SITE_NAME,
+  SITE_SHORT_NAME,
+  TITLE_TEMPLATE,
+  resolveMetadataBase,
+} from "../lib/seo";
 
 export const metadata: Metadata = {
-  title: "마이링크 (MyLink) | 단 하나의 링크로 모든 채널을 연결하세요",
-  description: "단 하나의 링크로 크리에이터의 모든 채널과 콘텐츠를 연결하는 한국형 링크인바이오 서비스.",
+  metadataBase: resolveMetadataBase(),
+  title: {
+    default: DEFAULT_TITLE,
+    template: TITLE_TEMPLATE,
+  },
+  description: DEFAULT_DESCRIPTION,
+  applicationName: SITE_SHORT_NAME,
+  keywords: DEFAULT_KEYWORDS,
+  authors: [{ name: "김태엽 (Taeyeob Gim)" }],
+  creator: "김태엽 (Taeyeob Gim)",
+  publisher: SITE_NAME,
+  category: "technology",
+  referrer: "origin-when-cross-origin",
+  formatDetection: {
+    email: false,
+    address: false,
+    telephone: false,
+  },
+  robots: DEFAULT_ROBOTS,
+  openGraph: {
+    type: "website",
+    locale: "ko_KR",
+    siteName: SITE_NAME,
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+    url: "/",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
