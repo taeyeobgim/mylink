@@ -1,0 +1,435 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // 1. Collection: users
+    //    Document ID: {userId} (Firebase Auth UID)
+    //    Fields:
+    //      - uid: string (required, immutable, == userId)
+    //      - displayName: string (required, 2..20 chars, no '/' or '\')
+    //      - displayNameLower: string (required, 2..20 chars, == displayName.lower())
+    //      - title: string (required, 0..30 chars)
+    //      - bio: string (required, 0..120 chars)
+    //      - photoURL: string (required, "" or http(s) URL <= 2048 chars)
+    //      - websiteUrl: string (required, "" or http(s) URL <= 2048 chars)
+    //      - email: string (required, "" or valid email <= 254 chars)
+    //      - showStatusGauge: bool (required)
+    //      - statusGaugeLabel: string (required, 0..30 chars; 1..30 if showStatusGauge)
+    //      - statusGaugeValue: number (required, 0..100)
+    //      - showDDayBadge: bool (required)
+    //      - dDayLabel: string (required, 0..20 chars; 1..20 if showDDayBadge)
+    //      - dDayDate: string (required, "" or YYYY-MM-DD; YYYY-MM-DD if showDDayBadge)
+    //      - showCheerButton: bool (required)
+    //      - cheerButtonLabel: string (required, 0..20 chars; 1..20 if showCheerButton)
+    //      - cheerCount: int (required, >= 0, == 0 on create, immutable on profile edit, +/-1 on cheer toggle)
+    //      - updatedAt: string (optional, ISO 8601 date string <= 40 chars)
+    //
+    // 2. Subcollection: users/{userId}/links
+    //    Document ID: {linkId} (auto-generated Firestore ID)
+    //    Fields:
+    //      - title: string (required, 1..200 chars)
+    //      - description: string (required, 0..500 chars)
+    //      - url: string (required, http(s) URL <= 2048 chars)
+    //      - category: string (required, 1..50 chars)
+    //      - tags: list<string> (required, <= 20 items, each 1..30 chars)
+    //      - favicon: string (optional, "" or http(s) URL <= 2048 chars)
+    //      - isFavorite: bool (required)
+    //      - createdAt: string | timestamp (required, immutable, ISO 8601 string or timestamp)
+    //      - clicks: int (required, 0..100000000, immutable on edit, +1 on visitor click)
+    //
+    // 3. Subcollection: users/{userId}/profile (forward-compatible subcollection rule)
+    //    Document ID: {profileId}
+    //    Fields: same validated profile schema as users/{userId} (all fields optional, >= 1 field, strict types/bounds)
+    //
+    // 4. Collection: displayNames
+    //    Document ID: {nameKey} (URL-encoded normalized displayName)
+    //    Fields:
+    //      - uid: string (required, immutable, == request.auth.uid)
+    //      - displayName: string (required, 2..20 chars, no '/' or '\')
+    //      - displayNameLower: string (required, 2..20 chars, == displayName.lower())
+    //      - updatedAt: string (required, ISO 8601 date string <= 40 chars)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 2048 &&
+        (url.matches("^https://.+") || url.matches("^http://.+"));
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidIsoDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.size() >= 19 &&
+        dateStr.size() <= 40 &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})?$");
+    }
+
+    function isValidDisplayNameStr(name) {
+      return isValidString(name, 2, 20) &&
+        !name.matches(".*[/\\\\].*");
+    }
+
+    function isValidTag(tag) {
+      return tag is string && tag.size() >= 1 && tag.size() <= 30;
+    }
+
+    function isValidTagList(tags) {
+      return tags is list &&
+        tags.size() <= 20 &&
+        (tags.size() < 1 || isValidTag(tags[0])) &&
+        (tags.size() < 2 || isValidTag(tags[1])) &&
+        (tags.size() < 3 || isValidTag(tags[2])) &&
+        (tags.size() < 4 || isValidTag(tags[3])) &&
+        (tags.size() < 5 || isValidTag(tags[4])) &&
+        (tags.size() < 6 || isValidTag(tags[5])) &&
+        (tags.size() < 7 || isValidTag(tags[6])) &&
+        (tags.size() < 8 || isValidTag(tags[7])) &&
+        (tags.size() < 9 || isValidTag(tags[8])) &&
+        (tags.size() < 10 || isValidTag(tags[9])) &&
+        (tags.size() < 11 || isValidTag(tags[10])) &&
+        (tags.size() < 12 || isValidTag(tags[11])) &&
+        (tags.size() < 13 || isValidTag(tags[12])) &&
+        (tags.size() < 14 || isValidTag(tags[13])) &&
+        (tags.size() < 15 || isValidTag(tags[14])) &&
+        (tags.size() < 16 || isValidTag(tags[15])) &&
+        (tags.size() < 17 || isValidTag(tags[16])) &&
+        (tags.size() < 18 || isValidTag(tags[17])) &&
+        (tags.size() < 19 || isValidTag(tags[18])) &&
+        (tags.size() < 20 || isValidTag(tags[19]));
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUserProfile(data, userId) {
+      let allowedFields = [
+        'uid',
+        'displayName',
+        'displayNameLower',
+        'title',
+        'bio',
+        'photoURL',
+        'websiteUrl',
+        'email',
+        'showStatusGauge',
+        'statusGaugeLabel',
+        'statusGaugeValue',
+        'showDDayBadge',
+        'dDayLabel',
+        'dDayDate',
+        'showCheerButton',
+        'cheerButtonLabel',
+        'cheerCount',
+        'updatedAt'
+      ];
+      let requiredFields = [
+        'uid',
+        'displayName',
+        'displayNameLower',
+        'title',
+        'bio',
+        'photoURL',
+        'websiteUrl',
+        'email',
+        'showStatusGauge',
+        'statusGaugeLabel',
+        'statusGaugeValue',
+        'showDDayBadge',
+        'dDayLabel',
+        'dDayDate',
+        'showCheerButton',
+        'cheerButtonLabel',
+        'cheerCount'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(requiredFields) &&
+        data.uid is string && data.uid == userId &&
+        isValidDisplayNameStr(data.displayName) &&
+        isValidString(data.displayNameLower, 2, 20) &&
+        !data.displayNameLower.matches(".*[A-Z/\\\\].*") &&
+        isValidString(data.title, 0, 30) &&
+        isValidString(data.bio, 0, 120) &&
+        (data.photoURL == '' || isValidUrl(data.photoURL)) &&
+        (data.websiteUrl == '' || isValidUrl(data.websiteUrl)) &&
+        (data.email == '' || isValidEmail(data.email)) &&
+        data.showStatusGauge is bool &&
+        isValidString(data.statusGaugeLabel, 0, 30) &&
+        (!data.showStatusGauge || data.statusGaugeLabel.size() >= 1) &&
+        data.statusGaugeValue is number &&
+        data.statusGaugeValue >= 0 &&
+        data.statusGaugeValue <= 100 &&
+        data.showDDayBadge is bool &&
+        isValidString(data.dDayLabel, 0, 20) &&
+        (!data.showDDayBadge || data.dDayLabel.size() >= 1) &&
+        data.dDayDate is string &&
+        data.dDayDate.size() <= 10 &&
+        (data.dDayDate == '' || data.dDayDate.matches("^\\d{4}-\\d{2}-\\d{2}$")) &&
+        (!data.showDDayBadge || data.dDayDate.matches("^\\d{4}-\\d{2}-\\d{2}$")) &&
+        data.showCheerButton is bool &&
+        isValidString(data.cheerButtonLabel, 0, 20) &&
+        (!data.showCheerButton || data.cheerButtonLabel.size() >= 1) &&
+        data.cheerCount is int &&
+        data.cheerCount >= 0 &&
+        data.cheerCount <= 100000000 &&
+        (!('updatedAt' in data) || isValidIsoDateString(data.updatedAt));
+    }
+
+    function isValidCheerCounterUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cheerCount']) &&
+        request.resource.data.cheerCount is int &&
+        request.resource.data.cheerCount >= 0 &&
+        request.resource.data.cheerCount <= 100000000 &&
+        (
+          (
+            'cheerCount' in resource.data &&
+            resource.data.cheerCount is int &&
+            (
+              request.resource.data.cheerCount == resource.data.cheerCount + 1 ||
+              request.resource.data.cheerCount == resource.data.cheerCount - 1
+            )
+          ) ||
+          (
+            !('cheerCount' in resource.data) &&
+            request.resource.data.cheerCount == 1
+          )
+        );
+    }
+
+    function isValidSubProfile(data, userId) {
+      let allowedFields = [
+        'uid',
+        'displayName',
+        'displayNameLower',
+        'title',
+        'bio',
+        'photoURL',
+        'websiteUrl',
+        'email',
+        'showStatusGauge',
+        'statusGaugeLabel',
+        'statusGaugeValue',
+        'showDDayBadge',
+        'dDayLabel',
+        'dDayDate',
+        'showCheerButton',
+        'cheerButtonLabel',
+        'cheerCount',
+        'createdAt',
+        'updatedAt'
+      ];
+      return data.keys().size() > 0 &&
+        hasOnlyAllowedFields(allowedFields) &&
+        (!('uid' in data) || (data.uid is string && data.uid == userId)) &&
+        (!('displayName' in data) || isValidDisplayNameStr(data.displayName)) &&
+        (!('displayNameLower' in data) || isValidString(data.displayNameLower, 2, 20)) &&
+        (!('title' in data) || isValidString(data.title, 0, 30)) &&
+        (!('bio' in data) || isValidString(data.bio, 0, 120)) &&
+        (!('photoURL' in data) || data.photoURL == '' || isValidUrl(data.photoURL)) &&
+        (!('websiteUrl' in data) || data.websiteUrl == '' || isValidUrl(data.websiteUrl)) &&
+        (!('email' in data) || data.email == '' || isValidEmail(data.email)) &&
+        (!('showStatusGauge' in data) || data.showStatusGauge is bool) &&
+        (!('statusGaugeLabel' in data) || isValidString(data.statusGaugeLabel, 0, 30)) &&
+        (!('statusGaugeValue' in data) || (data.statusGaugeValue is number && data.statusGaugeValue >= 0 && data.statusGaugeValue <= 100)) &&
+        (!('showDDayBadge' in data) || data.showDDayBadge is bool) &&
+        (!('dDayLabel' in data) || isValidString(data.dDayLabel, 0, 20)) &&
+        (!('dDayDate' in data) || (data.dDayDate is string && data.dDayDate.size() <= 10 && (data.dDayDate == '' || data.dDayDate.matches("^\\d{4}-\\d{2}-\\d{2}$")))) &&
+        (!('showCheerButton' in data) || data.showCheerButton is bool) &&
+        (!('cheerButtonLabel' in data) || isValidString(data.cheerButtonLabel, 0, 20)) &&
+        (!('cheerCount' in data) || (data.cheerCount is int && data.cheerCount >= 0 && data.cheerCount <= 100000000)) &&
+        (!('createdAt' in data) || (data.createdAt is timestamp || isValidIsoDateString(data.createdAt))) &&
+        (!('updatedAt' in data) || (data.updatedAt is timestamp || isValidIsoDateString(data.updatedAt)));
+    }
+
+    function isValidLink(data) {
+      let allowedFields = [
+        'title',
+        'description',
+        'url',
+        'category',
+        'tags',
+        'favicon',
+        'isFavorite',
+        'createdAt',
+        'clicks'
+      ];
+      let requiredFields = [
+        'title',
+        'description',
+        'url',
+        'category',
+        'tags',
+        'isFavorite',
+        'createdAt',
+        'clicks'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(requiredFields) &&
+        isValidString(data.title, 1, 200) &&
+        isValidString(data.description, 0, 500) &&
+        isValidUrl(data.url) &&
+        isValidString(data.category, 1, 50) &&
+        isValidTagList(data.tags) &&
+        (!('favicon' in data) || data.favicon == '' || isValidUrl(data.favicon)) &&
+        data.isFavorite is bool &&
+        (data.createdAt is timestamp || isValidIsoDateString(data.createdAt)) &&
+        data.clicks is int &&
+        data.clicks >= 0 &&
+        data.clicks <= 100000000;
+    }
+
+    function isValidLinkClickUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clicks']) &&
+        request.resource.data.clicks is int &&
+        request.resource.data.clicks >= 1 &&
+        request.resource.data.clicks <= 100000000 &&
+        (
+          (
+            'clicks' in resource.data &&
+            resource.data.clicks is int &&
+            request.resource.data.clicks == resource.data.clicks + 1
+          ) ||
+          (
+            !('clicks' in resource.data) &&
+            request.resource.data.clicks == 1
+          )
+        );
+    }
+
+    function isValidDisplayNameDoc(data) {
+      let allowedFields = ['uid', 'displayName', 'displayNameLower', 'updatedAt'];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        data.uid is string &&
+        data.uid.size() >= 1 &&
+        data.uid.size() <= 128 &&
+        isValidDisplayNameStr(data.displayName) &&
+        isValidString(data.displayNameLower, 2, 20) &&
+        !data.displayNameLower.matches(".*[A-Z/\\\\].*") &&
+        isValidIsoDateString(data.updatedAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User profile documents (users/{userId})
+    // Publicly readable so /[displayName] and fallback queries work for visitors.
+    match /users/{userId} {
+      allow read: if true;
+
+      allow create: if isOwner(userId) &&
+        isValidUserProfile(request.resource.data, userId) &&
+        request.resource.data.cheerCount == 0;
+
+      allow update: if (
+          isOwner(userId) &&
+          isValidUserProfile(request.resource.data, userId) &&
+          request.resource.data.uid == resource.data.uid &&
+          (
+            !('cheerCount' in resource.data) ||
+            request.resource.data.cheerCount == resource.data.cheerCount
+          )
+        ) ||
+        isValidCheerCounterUpdate();
+
+      allow delete: if isOwner(userId);
+
+      // User links subcollection (users/{userId}/links/{linkId})
+      match /links/{linkId} {
+        allow read: if true;
+
+        allow create: if isOwner(userId) &&
+          isValidLink(request.resource.data);
+
+        allow update: if (
+            isOwner(userId) &&
+            isValidLink(request.resource.data) &&
+            request.resource.data.createdAt == resource.data.createdAt &&
+            (
+              !('clicks' in resource.data) ||
+              request.resource.data.clicks == resource.data.clicks
+            )
+          ) ||
+          isValidLinkClickUpdate();
+
+        allow delete: if isOwner(userId);
+      }
+
+      // Optional user profile subcollection (users/{userId}/profile/{profileId})
+      // Provided in case profile documents are stored under users/{userId}/profile.
+      match /profile/{profileId} {
+        allow read: if true;
+
+        allow create: if isOwner(userId) &&
+          isValidSubProfile(request.resource.data, userId);
+
+        allow update: if isOwner(userId) &&
+          isValidSubProfile(request.resource.data, userId) &&
+          (!('uid' in resource.data) || request.resource.data.uid == resource.data.uid) &&
+          (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
+
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // Display name uniqueness & public handle lookup index (displayNames/{nameKey})
+    // Only single-document get is allowed publicly; list is denied to prevent enumeration.
+    match /displayNames/{nameKey} {
+      allow get: if true;
+      allow list: if false;
+
+      allow create: if isAuthenticated() &&
+        isValidDisplayNameDoc(request.resource.data) &&
+        request.resource.data.uid == request.auth.uid;
+
+      allow update: if isAuthenticated() &&
+        resource.data.uid == request.auth.uid &&
+        request.resource.data.uid == resource.data.uid &&
+        isValidDisplayNameDoc(request.resource.data);
+
+      allow delete: if isAuthenticated() &&
+        resource.data.uid == request.auth.uid;
+    }
+
+    // Default deny for all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

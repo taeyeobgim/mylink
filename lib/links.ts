@@ -172,21 +172,36 @@ export async function getAnonymousLinks(): Promise<LinkItem[]> {
 }
 
 /**
+ * 마우스 휠(가운데 버튼) 클릭이 카드 내부 보조 버튼이 아닌 링크 자체에서 발생했는지 판별
+ */
+export function isLinkAuxClick(
+  button: number,
+  target: EventTarget | null
+): boolean {
+  if (button !== 1) return false;
+  if (typeof Element !== 'undefined' && target instanceof Element) {
+    return !target.closest('button');
+  }
+  return true;
+}
+
+/**
  * 링크 클릭 수 1 증가 (Firestore 문서인 경우 DB 업데이트)
  */
 export async function incrementLinkClicks(
   id: string | number,
   uid?: string | null
 ): Promise<void> {
-  if (typeof id !== 'string') return;
-  try {
-    const linkDocRef = getLinkDocRef(id, uid);
-    await updateDoc(linkDocRef, {
-      clicks: increment(1),
-    });
-  } catch (error) {
-    console.warn(`Failed to increment clicks for link ${id}:`, error);
+  if (typeof id !== 'string' || !id.trim()) return;
+  const trimmedUid = uid?.trim();
+  if (!trimmedUid) {
+    throw new Error('클릭 수를 저장할 사용자 ID가 없습니다.');
   }
+
+  const linkDocRef = getLinkDocRef(id, trimmedUid);
+  await updateDoc(linkDocRef, {
+    clicks: increment(1),
+  });
 }
 
 /**

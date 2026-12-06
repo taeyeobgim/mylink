@@ -89,10 +89,8 @@ export const DUMMY_LINKS: LinkItem[] = [
 export const PROFILE_INFO = {
   handle: "@taeyeobgim",
   name: "김태엽 (Taeyeob Gim)",
-  title: "대한민국 육군 상병 / 개발자",
-  slogan: "전역시켜줘!",
-  bio: "대한민국 육군 상병 복무 중 🪖 | 2027년 2월 10일 전역 예정 ⏳ | Next.js & React 기반 웹 개발자",
-  targetDate: "2027-02-10T00:00:00",
+  title: "Next.js & React 웹 개발자",
+  bio: "Next.js & React 기반 웹 개발자 | 나만의 링크 허브 마이링크",
   socials: {
     github: "https://github.com/taeyeobgim",
     email: "taeyeobgim@gmail.com",

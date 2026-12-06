@@ -2,10 +2,12 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Calendar,
   Check,
   CheckCircle2,
   Gauge,
   Globe,
+  Heart,
   Image as ImageIcon,
   Loader2,
   ShieldAlert,
@@ -15,6 +17,7 @@ import {
 import { User } from 'firebase/auth';
 import {
   DisplayNameStatus,
+  formatDDayBadgeText,
   normalizeAndValidateProfileInput,
   normalizeDisplayName,
   UserProfile,
@@ -32,7 +35,9 @@ export type ProfileEditFocusField =
   | 'title'
   | 'bio'
   | 'websiteUrl'
-  | 'statusGauge';
+  | 'statusGauge'
+  | 'dDay'
+  | 'cheer';
 
 interface ProfileEditModalProps {
   isOpen: boolean;
@@ -44,7 +49,7 @@ interface ProfileEditModalProps {
   defaultBio?: string;
   defaultWebsiteUrl?: string;
   initialFocusField?: ProfileEditFocusField;
-  onProfileUpdated: () => void;
+  onProfileUpdated: (updatedDisplayName?: string) => void;
   onProfileUpdateError?: (message: string) => void;
 }
 
@@ -80,6 +85,17 @@ export default function ProfileEditModal({
   const initialStatusGaugeValue = currentProfile
     ? currentProfile.statusGaugeValue
     : 80;
+  const initialShowDDayBadge = currentProfile
+    ? currentProfile.showDDayBadge
+    : false;
+  const initialDDayLabel = currentProfile ? currentProfile.dDayLabel : '';
+  const initialDDayDate = currentProfile ? currentProfile.dDayDate : '';
+  const initialShowCheerButton = currentProfile
+    ? currentProfile.showCheerButton
+    : false;
+  const initialCheerButtonLabel = currentProfile
+    ? currentProfile.cheerButtonLabel
+    : '';
 
   const displayNameInputRef = useRef<HTMLInputElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
@@ -87,6 +103,8 @@ export default function ProfileEditModal({
   const photoURLInputRef = useRef<HTMLInputElement>(null);
   const websiteUrlInputRef = useRef<HTMLInputElement>(null);
   const statusGaugeLabelInputRef = useRef<HTMLInputElement>(null);
+  const dDayLabelInputRef = useRef<HTMLInputElement>(null);
+  const cheerLabelInputRef = useRef<HTMLInputElement>(null);
 
   const [displayName, setDisplayName] = useState(initialDisplayName);
   const [title, setTitle] = useState(initialTitle);
@@ -99,6 +117,13 @@ export default function ProfileEditModal({
   );
   const [statusGaugeValue, setStatusGaugeValue] = useState<number>(
     initialStatusGaugeValue
+  );
+  const [showDDayBadge, setShowDDayBadge] = useState(initialShowDDayBadge);
+  const [dDayLabel, setDDayLabel] = useState(initialDDayLabel);
+  const [dDayDate, setDDayDate] = useState(initialDDayDate);
+  const [showCheerButton, setShowCheerButton] = useState(initialShowCheerButton);
+  const [cheerButtonLabel, setCheerButtonLabel] = useState(
+    initialCheerButtonLabel
   );
   const [previewImgError, setPreviewImgError] = useState(false);
 
@@ -138,6 +163,15 @@ export default function ProfileEditModal({
     setStatusGaugeValue(
       currentProfile ? currentProfile.statusGaugeValue : 80
     );
+    setShowDDayBadge(currentProfile ? currentProfile.showDDayBadge : false);
+    setDDayLabel(currentProfile ? currentProfile.dDayLabel : '');
+    setDDayDate(currentProfile ? currentProfile.dDayDate : '');
+    setShowCheerButton(
+      currentProfile ? currentProfile.showCheerButton : false
+    );
+    setCheerButtonLabel(
+      currentProfile ? currentProfile.cheerButtonLabel : ''
+    );
     setPreviewImgError(false);
     setSubmitError(null);
     setCheckedNormalizedName(normalizeDisplayName(initName));
@@ -155,6 +189,8 @@ export default function ProfileEditModal({
         bio: bioInputRef.current,
         websiteUrl: websiteUrlInputRef.current,
         statusGauge: statusGaugeLabelInputRef.current,
+        dDay: dDayLabelInputRef.current,
+        cheer: cheerLabelInputRef.current,
       };
       targetMap[initialFocusField]?.focus();
     }, 40);
@@ -195,7 +231,12 @@ export default function ProfileEditModal({
     normalizedCurrentWebsite !== normalizedInitialWebsite ||
     showStatusGauge !== initialShowStatusGauge ||
     statusGaugeLabel.trim() !== initialStatusGaugeLabel.trim() ||
-    normalizedCurrentGaugeValue !== initialStatusGaugeValue;
+    normalizedCurrentGaugeValue !== initialStatusGaugeValue ||
+    showDDayBadge !== initialShowDDayBadge ||
+    dDayLabel.trim() !== initialDDayLabel.trim() ||
+    dDayDate.trim() !== initialDDayDate.trim() ||
+    showCheerButton !== initialShowCheerButton ||
+    cheerButtonLabel.trim() !== initialCheerButtonLabel.trim();
 
   const isNameVerified =
     isSameAsInitial ||
@@ -273,6 +314,11 @@ export default function ProfileEditModal({
         showStatusGauge,
         statusGaugeLabel,
         statusGaugeValue: normalizedCurrentGaugeValue,
+        showDDayBadge,
+        dDayLabel,
+        dDayDate,
+        showCheerButton,
+        cheerButtonLabel,
       });
     } catch (validationError: any) {
       const msg = validationError?.message || '입력값을 확인해주세요.';
@@ -298,6 +344,11 @@ export default function ProfileEditModal({
           showStatusGauge,
           statusGaugeLabel,
           statusGaugeValue: normalizedCurrentGaugeValue,
+          showDDayBadge,
+          dDayLabel,
+          dDayDate,
+          showCheerButton,
+          cheerButtonLabel,
         },
       },
       {
@@ -312,7 +363,7 @@ export default function ProfileEditModal({
       }
     );
 
-    onProfileUpdated();
+    onProfileUpdated(displayName.trim());
     onClose();
   };
 
@@ -539,7 +590,7 @@ export default function ProfileEditModal({
                 className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--vds-on-view1)] cursor-pointer"
               >
                 <Gauge className="w-4 h-4 text-[var(--vds-primary)]" />
-                <span>반응형 지수 카드 표시 (선택)</span>
+                <span>반응형 지수 카드</span>
               </label>
               <input
                 id="profile-status-gauge-toggle"
@@ -628,6 +679,129 @@ export default function ProfileEditModal({
                       style={{ width: `${normalizedCurrentGaugeValue}%` }}
                     />
                   </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* D-Day 뱃지 (선택 사항) */}
+          <div className="rounded-[12px] bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="profile-dday-toggle"
+                className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--vds-on-view1)] cursor-pointer"
+              >
+                <Calendar className="w-4 h-4 text-[var(--vds-primary)]" />
+                <span>D-Day 뱃지</span>
+              </label>
+              <input
+                id="profile-dday-toggle"
+                type="checkbox"
+                checked={showDDayBadge}
+                onChange={(e) => setShowDDayBadge(e.target.checked)}
+                className="w-4 h-4 rounded accent-[var(--vds-primary)] cursor-pointer"
+              />
+            </div>
+
+            {showDDayBadge && (
+              <div className="space-y-3 pt-2 border-t border-[var(--vds-outline1)]">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[12px] text-[var(--vds-on-view2)] font-medium">
+                      뱃지 제목 <span className="text-[var(--vds-primary)]">*</span>
+                    </label>
+                    <span className="text-[11px] text-[var(--vds-on-view3)]">
+                      {dDayLabel.length}/20
+                    </span>
+                  </div>
+                  <input
+                    ref={dDayLabelInputRef}
+                    type="text"
+                    maxLength={20}
+                    placeholder="예: 프로젝트 런칭, 시험일"
+                    value={dDayLabel}
+                    onChange={(e) => setDDayLabel(e.target.value)}
+                    className="w-full min-h-[44px] px-3.5 bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[12px] text-[var(--vds-on-view2)] font-medium mb-1">
+                    목표 날짜 <span className="text-[var(--vds-primary)]">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    value={dDayDate}
+                    onChange={(e) => setDDayDate(e.target.value)}
+                    className="w-full min-h-[44px] px-3.5 bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)]"
+                  />
+                </div>
+
+                {formatDDayBadgeText(dDayDate) && (
+                  <div className="flex justify-center pt-1">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[var(--vds-primary-container)] border border-[var(--vds-outline1)] rounded-full text-[12px] font-bold text-[var(--vds-on-view-primary)]">
+                      <Calendar className="w-3.5 h-3.5" />
+                      <span>
+                        {dDayLabel.trim() || 'D-Day 제목'}{' '}
+                        {formatDDayBadgeText(dDayDate)} (
+                        {dDayDate.replace(/-/g, '.')})
+                      </span>
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* 공감 버튼 (선택 사항) */}
+          <div className="rounded-[12px] bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="profile-cheer-toggle"
+                className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--vds-on-view1)] cursor-pointer"
+              >
+                <Heart className="w-4 h-4 text-[var(--vds-primary)]" />
+                <span>공감 버튼</span>
+              </label>
+              <input
+                id="profile-cheer-toggle"
+                type="checkbox"
+                checked={showCheerButton}
+                onChange={(e) => setShowCheerButton(e.target.checked)}
+                className="w-4 h-4 rounded accent-[var(--vds-primary)] cursor-pointer"
+              />
+            </div>
+
+            {showCheerButton && (
+              <div className="space-y-3 pt-2 border-t border-[var(--vds-outline1)]">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[12px] text-[var(--vds-on-view2)] font-medium">
+                      버튼 문구 <span className="text-[var(--vds-primary)]">*</span>
+                    </label>
+                    <span className="text-[11px] text-[var(--vds-on-view3)]">
+                      {cheerButtonLabel.length}/20
+                    </span>
+                  </div>
+                  <input
+                    ref={cheerLabelInputRef}
+                    type="text"
+                    maxLength={20}
+                    placeholder="예: 응원하기, 좋아요"
+                    value={cheerButtonLabel}
+                    onChange={(e) => setCheerButtonLabel(e.target.value)}
+                    className="w-full min-h-[44px] px-3.5 bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
+                  />
+                </div>
+
+                <div className="flex justify-center pt-1">
+                  <span className="min-h-[40px] inline-flex items-center gap-1.5 px-4 rounded-full bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] text-[13px] font-bold text-[var(--vds-on-view1)]">
+                    <Heart className="w-4 h-4 text-[var(--vds-primary)]" />
+                    <span>
+                      {cheerButtonLabel.trim() || '공감하기'}{' '}
+                      {currentProfile?.cheerCount ?? 0}
+                    </span>
+                  </span>
                 </div>
               </div>
             )}
