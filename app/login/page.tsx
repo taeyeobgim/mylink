@@ -37,6 +37,15 @@ function GoogleIcon({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
+function getSafeRedirectTarget(): string {
+  if (typeof window === 'undefined') return '/';
+  const raw = new URLSearchParams(window.location.search).get('redirect');
+  if (raw && raw.startsWith('/') && !raw.startsWith('//')) {
+    return raw;
+  }
+  return '/';
+}
+
 export default function LoginGuidePage() {
   const router = useRouter();
   const [isDark, setIsDark] = useState<boolean>(true);
@@ -54,7 +63,7 @@ export default function LoginGuidePage() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (currentUser) {
-        router.replace('/');
+        router.replace(getSafeRedirectTarget());
         return;
       }
       setIsAuthLoading(false);
@@ -87,7 +96,7 @@ export default function LoginGuidePage() {
         result.user.email?.split('@')[0] ||
         '사용자';
       showToast(`${name}님, 환영합니다!`);
-      router.replace('/');
+      router.replace(getSafeRedirectTarget());
     } catch (error: any) {
       if (
         error?.code === 'auth/popup-closed-by-user' ||

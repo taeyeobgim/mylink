@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Search,
@@ -37,7 +38,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { PROFILE_INFO, LinkItem } from '../data/links';
 import { auth, googleProvider } from '../lib/firebase';
-import { getLinksCollectionPath, isLinkAuxClick } from '../lib/links';
+import { getLinksCollectionPath } from '../lib/links';
 import { formatDDayBadgeText } from '../lib/profile';
 import AppHeader from '../components/AppHeader';
 import LinkClickBadge from '../components/LinkClickBadge';
@@ -47,7 +48,6 @@ import ProfileEditModal, {
 import {
   useAddLinkMutation,
   useDeleteLinkMutation,
-  useIncrementClicksMutation,
   useLinksQuery,
   useProfileQuery,
   useSeedLinksMutation,
@@ -114,7 +114,6 @@ export default function MyLinkPage() {
   const deleteLinkMutation = useDeleteLinkMutation(currentUid);
   const seedLinksMutation = useSeedLinksMutation(currentUid);
   const toggleFavoriteMutation = useToggleFavoriteMutation(currentUid);
-  const incrementClicksMutation = useIncrementClicksMutation(currentUid);
 
   const firestoreError = linksError
     ? linksError.message || 'Firestore에서 데이터를 불러오지 못했습니다.'
@@ -188,6 +187,12 @@ export default function MyLinkPage() {
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
 
   // 테마 토글 동기화
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      setIsDark(document.documentElement.classList.contains('dark'));
+    }
+  }, []);
+
   const toggleTheme = () => {
     setIsDark((prev) => {
       const next = !prev;
@@ -355,17 +360,6 @@ export default function MyLinkPage() {
       showToast(`로그아웃 실패: ${error?.message || '오류가 발생했습니다.'}`);
     } finally {
       setIsAuthActionLoading(false);
-    }
-  };
-
-  // 링크 클릭 핸들러 (Firestore DB clicks 카운트 증가)
-  const handleLinkClick = (id: number | string) => {
-    if (typeof id === 'string' && currentUid) {
-      incrementClicksMutation.mutate(id, {
-        onError: (error) => {
-          console.warn(`Failed to increment clicks for link ${id}:`, error);
-        },
-      });
     }
   };
 
@@ -789,17 +783,26 @@ export default function MyLinkPage() {
                   <p className="text-[15px] font-bold text-[var(--vds-on-view1)]">{links.length}개</p>
                 </div>
               </div>
-              <div className="bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] rounded-[12px] p-3 flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-[8px] bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] flex items-center justify-center shrink-0">
+              <Link
+                href="/stats"
+                title="클릭 통계 페이지 보기"
+                className="group bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] hover:border-[var(--vds-primary)] rounded-[12px] p-3 flex items-center gap-2.5 transition-colors"
+              >
+                <div className="w-9 h-9 rounded-[8px] bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] group-hover:bg-[var(--vds-primary-container)] group-hover:text-[var(--vds-on-view-primary)] flex items-center justify-center shrink-0 transition-colors">
                   <TrendingUp className="w-4 h-4" />
                 </div>
-                <div className="text-left min-w-0">
-                  <p className="text-[12px] text-[var(--vds-on-view2)] font-medium">총 누적 클릭수</p>
+                <div className="text-left min-w-0 flex-1">
+                  <p className="text-[12px] text-[var(--vds-on-view2)] font-medium flex items-center justify-between gap-1">
+                    <span>총 누적 클릭수</span>
+                    <span className="text-[10px] font-bold text-[var(--vds-on-view-primary)]">
+                      통계 →
+                    </span>
+                  </p>
                   <p className="text-[15px] font-bold text-[var(--vds-on-view1)]">
                     {totalClicks.toLocaleString()}회
                   </p>
                 </div>
-              </div>
+              </Link>
             </div>
           )}
         </header>
@@ -1170,12 +1173,6 @@ export default function MyLinkPage() {
                   href={link.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={() => handleLinkClick(link.id)}
-                  onAuxClick={(e) => {
-                    if (isLinkAuxClick(e.button, e.target)) {
-                      handleLinkClick(link.id);
-                    }
-                  }}
                   className="group relative block bg-[var(--vds-surface2)] hover:bg-[var(--vds-surface1)] rounded-[12px] border border-[var(--vds-outline2)] hover:border-[var(--vds-primary)] p-3.5 transition-colors"
                 >
                   <div className="flex items-start gap-3">

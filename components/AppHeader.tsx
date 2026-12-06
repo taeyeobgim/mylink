@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   ArrowUpRight,
+  BarChart3,
   ChevronDown,
   Layers,
   Loader2,
@@ -52,6 +53,7 @@ interface AppHeaderProps {
   onLogin?: () => void;
   onLogout?: () => void;
   onEditProfile?: () => void;
+  maxWidthClass?: string;
 }
 
 export default function AppHeader({
@@ -66,6 +68,7 @@ export default function AppHeader({
   onLogin,
   onLogout,
   onEditProfile,
+  maxWidthClass = 'max-w-md',
 }: AppHeaderProps) {
   const pathname = usePathname();
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -74,6 +77,7 @@ export default function AppHeader({
 
   const personalPageHref = `/${encodeURIComponent(userDisplayName)}`;
   const isHome = pathname === '/';
+  const isStatsPage = pathname === '/stats';
   const isOnPersonalPage =
     pathname === personalPageHref ||
     decodeURIComponent(pathname || '') === `/${userDisplayName}`;
@@ -114,9 +118,9 @@ export default function AppHeader({
 
   return (
     <nav className="w-full border-b border-[var(--vds-outline1)] bg-[var(--vds-bg)] sticky top-0 z-30">
-      <div className="w-full max-w-md mx-auto px-4 h-14 flex items-center justify-between gap-2">
-        {/* 좌측 브랜드 + 헤더 내 개인별 페이지 이동 */}
-        <div className="flex items-center gap-2 min-w-0">
+      <div className={`w-full ${maxWidthClass} mx-auto px-4 h-14 flex items-center justify-between gap-2`}>
+        {/* 좌측 브랜드 + 헤더 내 개인별 페이지 & 통계 이동 */}
+        <div className="flex items-center gap-1.5 min-w-0">
           <Link
             href="/"
             className="flex items-center gap-1.5 min-w-0 shrink-0 hover:opacity-85 transition-opacity"
@@ -128,18 +132,32 @@ export default function AppHeader({
           </Link>
 
           {user && !isAuthLoading && (
-            <Link
-              href={personalPageHref}
-              title={`내 개인 페이지 (${personalPageHref})로 이동`}
-              className={`min-h-[30px] px-2.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap border ${
-                isOnPersonalPage
-                  ? 'bg-[var(--vds-primary-container)] border-[var(--vds-primary)] text-[var(--vds-on-view-primary)]'
-                  : 'bg-[var(--vds-surface1)] border-[var(--vds-outline1)] text-[var(--vds-on-view2)] hover:border-[var(--vds-primary)] hover:text-[var(--vds-on-view1)]'
-              }`}
-            >
-              <span className="truncate max-w-[78px]">내 페이지</span>
-              <ArrowUpRight className="w-3 h-3 shrink-0" />
-            </Link>
+            <>
+              <Link
+                href={personalPageHref}
+                title={`내 개인 페이지 (${personalPageHref})로 이동`}
+                className={`min-h-[30px] px-2 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap border ${
+                  isOnPersonalPage
+                    ? 'bg-[var(--vds-primary-container)] border-[var(--vds-primary)] text-[var(--vds-on-view-primary)]'
+                    : 'bg-[var(--vds-surface1)] border-[var(--vds-outline1)] text-[var(--vds-on-view2)] hover:border-[var(--vds-primary)] hover:text-[var(--vds-on-view1)]'
+                }`}
+              >
+                <span className="truncate max-w-[64px]">내 페이지</span>
+                <ArrowUpRight className="w-3 h-3 shrink-0" />
+              </Link>
+              <Link
+                href="/stats"
+                title="링크 통계 페이지로 이동"
+                className={`min-h-[30px] px-2 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap border ${
+                  isStatsPage
+                    ? 'bg-[var(--vds-primary-container)] border-[var(--vds-primary)] text-[var(--vds-on-view-primary)]'
+                    : 'bg-[var(--vds-surface1)] border-[var(--vds-outline1)] text-[var(--vds-on-view2)] hover:border-[var(--vds-primary)] hover:text-[var(--vds-on-view1)]'
+                }`}
+              >
+                <BarChart3 className="w-3 h-3 shrink-0" />
+                <span>통계</span>
+              </Link>
+            </>
           )}
         </div>
 
@@ -235,6 +253,21 @@ export default function AppHeader({
                   >
                     <Layers className="w-3.5 h-3.5 text-[var(--vds-on-view2)] shrink-0" />
                     <span>내 링크 관리</span>
+                  </Link>
+
+                  {/* 통계 페이지 */}
+                  <Link
+                    href="/stats"
+                    role="menuitem"
+                    onClick={() => setIsDropdownOpen(false)}
+                    className={`w-full min-h-[40px] px-2.5 rounded-[8px] flex items-center gap-2 text-[12px] font-medium transition-colors ${
+                      isStatsPage
+                        ? 'bg-[var(--vds-primary-container)] text-[var(--vds-on-view-primary)] font-bold'
+                        : 'text-[var(--vds-on-view1)] hover:bg-[var(--vds-surface1)]'
+                    }`}
+                  >
+                    <BarChart3 className="w-3.5 h-3.5 text-[var(--vds-primary)] shrink-0" />
+                    <span>통계 &amp; 애널리틱스</span>
                   </Link>
 
                   {/* 프로필 수정 */}

@@ -13,7 +13,7 @@ export default function LinkClickBadge({ clicks }: { clicks?: number }) {
       aria-label={`클릭 수 ${formattedClicks}회`}
     >
       <MousePointerClick className="w-3 h-3 text-[var(--vds-primary)]" />
-      <span>클릭 {formattedClicks}회</span>
+      <span>{formattedClicks}</span>
     </span>
   );
 }
