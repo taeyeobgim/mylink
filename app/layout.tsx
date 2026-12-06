@@ -3,8 +3,8 @@ import "./globals.css";
 import QueryProvider from "../components/QueryProvider";
 
 export const metadata: Metadata = {
-  title: "마이링크 (MyLink) | 김태엽 (@taeyeobgim)",
-  description: "단 하나의 링크로 크리에이터의 모든 매력과 콘텐츠를 연결합니다.",
+  title: "마이링크 (MyLink) | 단 하나의 링크로 모든 채널을 연결하세요",
+  description: "단 하나의 링크로 크리에이터의 모든 채널과 콘텐츠를 연결하는 한국형 링크인바이오 서비스.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

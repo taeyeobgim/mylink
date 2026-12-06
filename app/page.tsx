@@ -41,6 +41,7 @@ import { auth, googleProvider } from '../lib/firebase';
 import { getLinksCollectionPath } from '../lib/links';
 import { formatDDayBadgeText } from '../lib/profile';
 import AppHeader from '../components/AppHeader';
+import LandingPage from '../components/LandingPage';
 import LinkClickBadge from '../components/LinkClickBadge';
 import ProfileEditModal, {
   ProfileEditFocusField,
@@ -205,6 +206,10 @@ export default function MyLinkPage() {
 
   // 0. Firebase Auth 상태 감지 (onAuthStateChanged)
   useEffect(() => {
+    if (auth.currentUser) {
+      setUser(auth.currentUser);
+      setIsAuthLoading(false);
+    }
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setIsAuthLoading(false);
@@ -223,7 +228,6 @@ export default function MyLinkPage() {
     setSearchQuery('');
     setShowOnlyFavorites(false);
     if (!currentUid) {
-      router.replace('/login');
       return;
     }
     if (typeof window !== 'undefined') {
@@ -320,7 +324,11 @@ export default function MyLinkPage() {
         ? `${window.location.origin}/${encodeURIComponent(userDisplayName)}`
         : window.location.href;
       navigator.clipboard.writeText(shareTarget);
-      showToast('개인 페이지 공유 링크가 복사되었습니다.');
+      showToast(
+        user
+          ? '개인 페이지 공유 링크가 복사되었습니다.'
+          : '마이링크 서비스 주소가 복사되었습니다.'
+      );
     }
   };
 
@@ -523,9 +531,9 @@ export default function MyLinkPage() {
     <main className="min-h-screen bg-[var(--vds-bg)] text-[var(--vds-on-view1)] antialiased flex flex-col items-center transition-colors">
       {/* Toast: 짙은 잉크 표면 Pill 캡슐 */}
       {toastMessage && (
-        <div className="fixed top-5 z-50 bg-[var(--vds-inverse-surface)] text-[var(--vds-on-inverse-surface)] px-4 py-2.5 rounded-full text-[13px] font-medium flex items-center gap-2 border border-[var(--vds-outline2)]">
+        <div className="fixed top-5 z-50 max-w-[calc(100vw-2rem)] bg-[var(--vds-inverse-surface)] text-[var(--vds-on-inverse-surface)] px-4 py-2.5 rounded-full text-[13px] font-medium flex items-center gap-2 border border-[var(--vds-outline2)]">
           <CheckCircle2 className="w-4 h-4 text-[var(--vds-primary)] shrink-0" />
-          <span>{toastMessage}</span>
+          <span className="truncate">{toastMessage}</span>
         </div>
       )}
 
@@ -542,9 +550,35 @@ export default function MyLinkPage() {
         onLogin={handleGoogleLogin}
         onLogout={handleLogout}
         onEditProfile={() => openProfileModal('displayName')}
+        maxWidthClass={user ? 'max-w-md' : 'max-w-5xl'}
       />
 
-      {/* Main Container: 모바일 퍼스트 중앙 정렬 */}
+      {!user ? (
+        <>
+          <LandingPage
+            isDark={isDark}
+            isAuthActionLoading={isAuthActionLoading}
+            onLogin={handleGoogleLogin}
+            onToggleTheme={toggleTheme}
+            onShowToast={showToast}
+          />
+          <footer className="w-full max-w-5xl mx-auto px-4 sm:px-6 text-center pb-8 pt-2 border-t border-[var(--vds-outline1)]">
+            <div className="pt-6 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[12px] font-medium text-[var(--vds-on-view2)]">
+              <Sparkles className="w-3.5 h-3.5 text-[var(--vds-primary)]" />
+              <span>
+                Made with{' '}
+                <strong className="font-bold text-[var(--vds-on-view1)]">
+                  마이링크 (MyLink)
+                </strong>
+              </span>
+            </div>
+            <p className="text-[11px] text-[var(--vds-on-view3)] mt-2.5">
+              © {new Date().getFullYear()} 김태엽 (Taeyeob Gim) • All rights reserved.
+            </p>
+          </footer>
+        </>
+      ) : (
+      /* Main Container: 모바일 퍼스트 중앙 정렬 (로그인 사용자 대시보드) */
       <div className="w-full max-w-md px-4 pt-6 pb-10 flex flex-col items-center">
         {/* 상단 프로필 영역 */}
         <header className="w-full text-center flex flex-col items-center pb-6">
@@ -807,17 +841,6 @@ export default function MyLinkPage() {
           )}
         </header>
 
-        {isAuthLoading || !user ? (
-          <section className="w-full mb-8 bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] rounded-[12px] p-8 text-center">
-            <Loader2 className="w-6 h-6 animate-spin text-[var(--vds-primary)] mx-auto mb-2.5" />
-            <p className="text-[13px] font-medium text-[var(--vds-on-view2)]">
-              {isAuthLoading
-                ? '로그인 상태를 확인하는 중입니다...'
-                : '로그인 안내 페이지로 이동하는 중입니다...'}
-            </p>
-          </section>
-        ) : (
-          <>
             {/* Firestore 관리 바 & Primary CTA */}
         <section className="w-full mb-4 space-y-2">
           <div className="bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] rounded-[12px] p-3 flex items-center justify-between gap-2">
@@ -1295,8 +1318,6 @@ export default function MyLinkPage() {
             })
           )}
         </section>
-          </>
-        )}
 
         {/* 하단 바이럴 배너 (Made with 마이링크) */}
         <footer className="w-full text-center pb-6">
@@ -1316,6 +1337,7 @@ export default function MyLinkPage() {
           </p>
         </footer>
       </div>
+      )}
 
       {/* ============================================================== */}
       {/* 새 링크 추가 ModalBottomSheet (모바일 바텀 시트 ↔ PC 센터 모달) */}
