@@ -2,6 +2,7 @@ import { initializeApp, getApps, getApp } from "firebase/app";
 import { getAnalytics, isSupported, Analytics } from "firebase/analytics";
 import { getAuth, GoogleAuthProvider } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
+import { getStorage, FirebaseStorage } from "firebase/storage";
 
 // Firebase 설정값 (환경 변수에서 로드)
 const firebaseConfig = {
@@ -20,6 +21,12 @@ const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 // Cloud Firestore 인스턴스 초기화
 const db = getFirestore(app);
 
+// Firebase Storage 인스턴스 초기화 (storageBucket 미설정 환경에서도 안전하게 처리)
+let storage: FirebaseStorage | null = null;
+if (firebaseConfig.storageBucket) {
+  storage = getStorage(app);
+}
+
 // Firebase Authentication 및 Google Provider 초기화
 const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
@@ -34,4 +41,4 @@ if (typeof window !== "undefined") {
   });
 }
 
-export { app, analytics, db, auth, googleProvider };
+export { app, analytics, db, storage, auth, googleProvider };

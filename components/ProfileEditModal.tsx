@@ -10,11 +10,19 @@ import {
   Heart,
   Image as ImageIcon,
   Loader2,
+  RotateCcw,
   ShieldAlert,
+  Trash2,
+  Upload,
   UserCog,
   X,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
+import {
+  compressAvatarImage,
+  deleteUserAvatarIfOwned,
+  uploadUserAvatar,
+} from '../lib/avatar';
 import {
   DisplayNameStatus,
   formatDDayBadgeText,
@@ -101,6 +109,7 @@ export default function ProfileEditModal({
   const titleInputRef = useRef<HTMLInputElement>(null);
   const bioInputRef = useRef<HTMLTextAreaElement>(null);
   const photoURLInputRef = useRef<HTMLInputElement>(null);
+  const avatarFileInputRef = useRef<HTMLInputElement>(null);
   const websiteUrlInputRef = useRef<HTMLInputElement>(null);
   const statusGaugeLabelInputRef = useRef<HTMLInputElement>(null);
   const dDayLabelInputRef = useRef<HTMLInputElement>(null);
@@ -110,6 +119,15 @@ export default function ProfileEditModal({
   const [title, setTitle] = useState(initialTitle);
   const [bio, setBio] = useState(initialBio);
   const [photoURL, setPhotoURL] = useState(initialPhotoURL);
+  const [pendingAvatarBlob, setPendingAvatarBlob] = useState<Blob | null>(null);
+  const [pendingAvatarPreviewUrl, setPendingAvatarPreviewUrl] = useState<
+    string | null
+  >(null);
+  const [pendingAvatarSizeLabel, setPendingAvatarSizeLabel] = useState<
+    string | null
+  >(null);
+  const [isCompressingAvatar, setIsCompressingAvatar] = useState(false);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [websiteUrl, setWebsiteUrl] = useState(initialWebsiteUrl);
   const [showStatusGauge, setShowStatusGauge] = useState(initialShowStatusGauge);
   const [statusGaugeLabel, setStatusGaugeLabel] = useState(
@@ -139,7 +157,30 @@ export default function ProfileEditModal({
 
   const checkDisplayNameMutation = useCheckDisplayNameMutation();
   const updateProfileMutation = useUpdateProfileMutation();
-  const isSaving = updateProfileMutation.isPending;
+  const isSaving =
+    updateProfileMutation.isPending ||
+    isUploadingAvatar ||
+    isCompressingAvatar;
+
+  const clearPendingAvatar = () => {
+    setPendingAvatarPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setPendingAvatarBlob(null);
+    setPendingAvatarSizeLabel(null);
+    if (avatarFileInputRef.current) {
+      avatarFileInputRef.current.value = '';
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (pendingAvatarPreviewUrl) {
+        URL.revokeObjectURL(pendingAvatarPreviewUrl);
+      }
+    };
+  }, [pendingAvatarPreviewUrl]);
 
   // 모달이 열릴 때마다 현재 프로필 값으로 초기화 + 선택한 필드로 포커스 이동
   useEffect(() => {
@@ -151,6 +192,9 @@ export default function ProfileEditModal({
     setPhotoURL(
       currentProfile ? currentProfile.photoURL : user.photoURL || ''
     );
+    clearPendingAvatar();
+    setIsCompressingAvatar(false);
+    setIsUploadingAvatar(false);
     setWebsiteUrl(
       currentProfile ? currentProfile.websiteUrl : defaultWebsiteUrl
     );
@@ -223,7 +267,13 @@ export default function ProfileEditModal({
   const normalizedCurrentGaugeValue =
     Math.round(Math.min(100, Math.max(0, statusGaugeValue || 0)) * 10) / 10;
 
+  const googleAccountPhotoURL =
+    user.providerData.find((provider) => provider.providerId === 'google.com')
+      ?.photoURL || '';
+  const activePreviewUrl = pendingAvatarPreviewUrl || photoURL.trim();
+
   const hasChanges =
+    pendingAvatarBlob !== null ||
     displayName.trim() !== initialDisplayName.trim() ||
     title.trim() !== initialTitle.trim() ||
     bio.trim() !== initialBio.trim() ||
@@ -291,11 +341,47 @@ export default function ProfileEditModal({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleAvatarFileSelect = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setSubmitError(null);
+    setPreviewImgError(false);
+    setIsCompressingAvatar(true);
+
+    try {
+      const compressed = await compressAvatarImage(file);
+      const sizeLabel =
+        compressed.sizeBytes < 1024
+          ? `${compressed.sizeBytes}B`
+          : `${Math.round(compressed.sizeBytes / 1024)}KB`;
+      const previewUrl = URL.createObjectURL(compressed.blob);
+
+      setPendingAvatarPreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return previewUrl;
+      });
+      setPendingAvatarBlob(compressed.blob);
+      setPendingAvatarSizeLabel(sizeLabel);
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : '이미지를 처리하는 중 오류가 발생했습니다.';
+      setSubmitError(message);
+    } finally {
+      setIsCompressingAvatar(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
 
-    if (!hasChanges) {
+    if (!hasChanges || isCompressingAvatar || isUploadingAvatar) {
       return;
     }
 
@@ -309,7 +395,7 @@ export default function ProfileEditModal({
         displayName,
         title,
         bio,
-        photoURL,
+        photoURL: pendingAvatarBlob ? '' : photoURL,
         websiteUrl,
         showStatusGauge,
         statusGaugeLabel,
@@ -331,6 +417,28 @@ export default function ProfileEditModal({
       return;
     }
 
+    let finalPhotoURL = photoURL.trim();
+    if (pendingAvatarBlob) {
+      setIsUploadingAvatar(true);
+      try {
+        finalPhotoURL = await uploadUserAvatar(user.uid, pendingAvatarBlob);
+      } catch (uploadError: any) {
+        const code = uploadError?.code;
+        const message =
+          code === 'storage/unauthorized'
+            ? 'Firebase Storage 업로드 권한이 없습니다. (storage.rules 배포 여부 확인 필요)'
+            : uploadError?.message ||
+              '프로필 이미지 업로드에 실패했습니다. 잠시 후 다시 시도해 주세요.';
+        setSubmitError(message);
+        setIsUploadingAvatar(false);
+        return;
+      } finally {
+        setIsUploadingAvatar(false);
+      }
+    } else if (!finalPhotoURL && initialPhotoURL.trim()) {
+      void deleteUserAvatarIfOwned(user.uid, initialPhotoURL.trim());
+    }
+
     // 낙관적 업데이트: 캐시 및 상단 UI 즉시 반영 후 모달을 닫고 백그라운드에서 Firestore 동기화
     updateProfileMutation.mutate(
       {
@@ -339,7 +447,7 @@ export default function ProfileEditModal({
           displayName,
           title,
           bio,
-          photoURL,
+          photoURL: finalPhotoURL,
           websiteUrl,
           showStatusGauge,
           statusGaugeLabel,
@@ -363,6 +471,7 @@ export default function ProfileEditModal({
       }
     );
 
+    clearPendingAvatar();
     onProfileUpdated(displayName.trim());
     onClose();
   };
@@ -411,9 +520,9 @@ export default function ProfileEditModal({
 
         {/* 아바타 미리보기 */}
         <div className="flex items-center gap-3 p-3 rounded-[12px] bg-[var(--vds-surface1)] border border-[var(--vds-outline1)]">
-          {photoURL.trim() && !previewImgError ? (
+          {activePreviewUrl && !previewImgError ? (
             <img
-              src={photoURL.trim()}
+              src={activePreviewUrl}
               alt="프로필 미리보기"
               referrerPolicy="no-referrer"
               onError={() => setPreviewImgError(true)}
@@ -424,10 +533,17 @@ export default function ProfileEditModal({
               {previewInitial}
             </div>
           )}
-          <div className="min-w-0 text-left">
-            <p className="text-[14px] font-extrabold text-[var(--vds-on-view1)] truncate">
-              {displayName.trim() || fallbackDisplayName}
-            </p>
+          <div className="min-w-0 flex-1 text-left">
+            <div className="flex items-center gap-1.5">
+              <p className="text-[14px] font-extrabold text-[var(--vds-on-view1)] truncate">
+                {displayName.trim() || fallbackDisplayName}
+              </p>
+              {pendingAvatarSizeLabel && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--vds-primary-container)] text-[var(--vds-on-view-primary)] shrink-0">
+                  새 사진 · {pendingAvatarSizeLabel}
+                </span>
+              )}
+            </div>
             <p className="text-[12px] text-[var(--vds-on-view2)] truncate">
               {title.trim() || user.email || '직함/상태 미입력'}
             </p>
@@ -547,23 +663,100 @@ export default function ProfileEditModal({
             />
           </div>
 
-          {/* 프로필 이미지 URL */}
-          <div>
-            <label className="flex items-center gap-1 text-[12px] text-[var(--vds-on-view2)] font-medium mb-1">
-              <ImageIcon className="w-3.5 h-3.5" />
-              <span>프로필 이미지 URL (선택)</span>
+          {/* 프로필 이미지 업로드 & URL 입력 */}
+          <div className="rounded-[12px] bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] p-3.5 space-y-2.5">
+            <label className="flex items-center gap-1 text-[12px] text-[var(--vds-on-view1)] font-bold">
+              <ImageIcon className="w-3.5 h-3.5 text-[var(--vds-primary)] shrink-0" />
+              <span>프로필 사진 (선택)</span>
             </label>
+
             <input
-              ref={photoURLInputRef}
-              type="text"
-              placeholder="https://example.com/avatar.png"
-              value={photoURL}
-              onChange={(e) => {
-                setPhotoURL(e.target.value);
-                setPreviewImgError(false);
-              }}
-              className="w-full min-h-[44px] px-3.5 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
+              ref={avatarFileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleAvatarFileSelect}
+              className="hidden"
             />
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => avatarFileInputRef.current?.click()}
+                disabled={isSaving}
+                className="min-h-[40px] px-3 py-2 rounded-[8px] border border-[var(--vds-outline2)] bg-[var(--vds-surface2)] hover:border-[var(--vds-primary)] text-[12px] font-bold text-[var(--vds-on-view1)] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 break-keep text-center"
+              >
+                {isCompressingAvatar ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--vds-primary)] shrink-0" />
+                ) : (
+                  <Upload className="w-3.5 h-3.5 text-[var(--vds-primary)] shrink-0" />
+                )}
+                <span>
+                  {isCompressingAvatar
+                    ? '이미지 압축 중...'
+                    : '내 기기에서 이미지 선택'}
+                </span>
+              </button>
+
+              {googleAccountPhotoURL &&
+                (pendingAvatarBlob !== null ||
+                  photoURL.trim() !== googleAccountPhotoURL) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearPendingAvatar();
+                      setPhotoURL(googleAccountPhotoURL);
+                      setPreviewImgError(false);
+                      setSubmitError(null);
+                    }}
+                    disabled={isSaving}
+                    className="min-h-[40px] px-3 py-2 rounded-[8px] border border-[var(--vds-outline2)] bg-[var(--vds-surface2)] hover:border-[var(--vds-primary)] text-[12px] font-medium text-[var(--vds-on-view2)] hover:text-[var(--vds-on-view1)] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 break-keep text-center"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                    <span>Google 사진 사용</span>
+                  </button>
+                )}
+
+              {(pendingAvatarBlob !== null || photoURL.trim() !== '') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearPendingAvatar();
+                    setPhotoURL('');
+                    setPreviewImgError(false);
+                    setSubmitError(null);
+                  }}
+                  disabled={isSaving}
+                  className="min-h-[40px] px-3 py-2 rounded-[8px] border border-[var(--vds-error)]/25 bg-[var(--vds-error-container)] hover:border-[var(--vds-error)] text-[12px] font-medium text-[var(--vds-error)] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 break-keep text-center"
+                >
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>사진 제거</span>
+                </button>
+              )}
+            </div>
+
+            <p className="text-[11px] text-[var(--vds-on-view3)] leading-[1.4] break-keep">
+              {pendingAvatarSizeLabel
+                ? `선택한 이미지가 256×256 (${pendingAvatarSizeLabel})으로 압축되었습니다. 저장하기를 누르면 반영됩니다.`
+                : '이미지를 선택하면 자동으로 256×256(200KB 이하) 정사각형으로 압축해 저장합니다.'}
+            </p>
+
+            <div>
+              <label className="block text-[11px] text-[var(--vds-on-view2)] font-medium mb-1">
+                또는 이미지 URL 직접 입력
+              </label>
+              <input
+                ref={photoURLInputRef}
+                type="text"
+                placeholder="https://example.com/avatar.png"
+                value={photoURL}
+                onChange={(e) => {
+                  clearPendingAvatar();
+                  setPhotoURL(e.target.value);
+                  setPreviewImgError(false);
+                }}
+                className="w-full min-h-[42px] px-3.5 bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] focus:outline-none focus:border-[var(--vds-primary)] placeholder:text-[var(--vds-on-view3)]"
+              />
+            </div>
           </div>
 
           {/* 웹사이트 / GitHub URL */}
@@ -829,7 +1022,9 @@ export default function ProfileEditModal({
                 {isSaving ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                    <span>저장 중...</span>
+                    <span>
+                      {isUploadingAvatar ? '이미지 업로드 중...' : '저장 중...'}
+                    </span>
                   </>
                 ) : (
                   <>
