@@ -27,7 +27,6 @@ import {
   RefreshCw,
   Pencil,
   CheckCircle2,
-  Camera,
 } from 'lucide-react';
 import {
   onAuthStateChanged,
@@ -603,43 +602,24 @@ export default function MyLinkPage() {
               </button>
             )}
 
-          {/* 프로필 아바타 (원형 1:1 + Primary 링, 터치/호버 시 수정) */}
+          {/* 프로필 아바타 (원형 1:1 + Primary 링) */}
           <div className="relative mb-3">
             {user ? (
-              <button
-                type="button"
-                onClick={() => openProfileModal('photoURL')}
-                aria-label="프로필 사진 및 정보 수정"
-                title="터치 또는 클릭하여 프로필 사진 수정"
-                className="group relative rounded-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vds-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--vds-bg)]"
-              >
-                <div className="w-24 h-24 rounded-full p-[3px] bg-[var(--vds-primary)] transition-transform group-hover:scale-[1.03]">
-                  <div className="relative w-full h-full rounded-full bg-[var(--vds-surface2)] flex items-center justify-center text-[22px] font-extrabold text-[var(--vds-on-view1)] tracking-wider border-2 border-[var(--vds-bg)] overflow-hidden">
-                    {userPhotoURL && !avatarError ? (
-                      <img
-                        src={userPhotoURL}
-                        alt={`${displayProfileName} 프로필`}
-                        referrerPolicy="no-referrer"
-                        onError={() => setAvatarError(true)}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <span>{displayProfileName.slice(0, 2).toUpperCase()}</span>
-                    )}
-                    {/* 커서 호버 / 포커스 시 수정 오버레이 */}
-                    <span className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity flex flex-col items-center justify-center gap-0.5 text-white">
-                      <Camera className="w-5 h-5" />
-                      <span className="text-[11px] font-bold">수정</span>
-                    </span>
-                  </div>
+              <div className="w-24 h-24 rounded-full p-[3px] bg-[var(--vds-primary)]">
+                <div className="relative w-full h-full rounded-full bg-[var(--vds-surface2)] flex items-center justify-center text-[22px] font-extrabold text-[var(--vds-on-view1)] tracking-wider border-2 border-[var(--vds-bg)] overflow-hidden">
+                  {userPhotoURL && !avatarError ? (
+                    <img
+                      src={userPhotoURL}
+                      alt={`${displayProfileName} 프로필`}
+                      referrerPolicy="no-referrer"
+                      onError={() => setAvatarError(true)}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span>{displayProfileName.slice(0, 2).toUpperCase()}</span>
+                  )}
                 </div>
-                <span
-                  className="absolute bottom-0.5 right-0.5 w-7 h-7 rounded-full bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] group-hover:border-[var(--vds-primary)] text-[var(--vds-on-view1)] group-hover:text-[var(--vds-primary)] flex items-center justify-center transition-colors"
-                  aria-hidden="true"
-                >
-                  <Camera className="w-3.5 h-3.5" />
-                </span>
-              </button>
+              </div>
             ) : (
               <div className="relative">
                 <div className="w-24 h-24 rounded-full p-[3px] bg-[var(--vds-primary)]">

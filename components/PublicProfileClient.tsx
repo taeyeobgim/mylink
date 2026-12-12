@@ -6,7 +6,6 @@ import { notFound, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Calendar,
-  Camera,
   Check,
   CheckCircle2,
   Clock,
@@ -412,61 +411,23 @@ export default function PublicProfileClient({
 
               {/* 아바타 */}
               <div className="relative mb-3">
-                {isOwner ? (
-                  <button
-                    type="button"
-                    onClick={() => openProfileModal('photoURL')}
-                    aria-label="프로필 사진 및 정보 수정"
-                    title="터치 또는 클릭하여 프로필 사진 수정"
-                    className="group relative rounded-full cursor-pointer focus:outline-none"
-                  >
-                    <div className="w-24 h-24 rounded-full p-[3px] bg-[var(--vds-primary)] transition-transform group-hover:scale-[1.03]">
-                      <div className="relative w-full h-full rounded-full bg-[var(--vds-surface2)] flex items-center justify-center text-[22px] font-extrabold text-[var(--vds-on-view1)] tracking-wider border-2 border-[var(--vds-bg)] overflow-hidden">
-                        {profile.photoURL && !avatarError ? (
-                          <img
-                            src={profile.photoURL}
-                            alt={`${profile.displayName} 프로필`}
-                            referrerPolicy="no-referrer"
-                            onError={() => setAvatarError(true)}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <span>
-                            {profile.displayName.slice(0, 2).toUpperCase()}
-                          </span>
-                        )}
-                        <span className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity flex flex-col items-center justify-center gap-0.5 text-white">
-                          <Camera className="w-5 h-5" />
-                          <span className="text-[11px] font-bold">수정</span>
-                        </span>
-                      </div>
-                    </div>
-                    <span
-                      className="absolute bottom-0.5 right-0.5 w-7 h-7 rounded-full bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] group-hover:border-[var(--vds-primary)] text-[var(--vds-on-view1)] group-hover:text-[var(--vds-primary)] flex items-center justify-center transition-colors"
-                      aria-hidden="true"
-                    >
-                      <Camera className="w-3.5 h-3.5" />
-                    </span>
-                  </button>
-                ) : (
-                  <div className="w-24 h-24 rounded-full p-[3px] bg-[var(--vds-primary)]">
-                    <div className="w-full h-full rounded-full bg-[var(--vds-surface2)] flex items-center justify-center text-[22px] font-extrabold text-[var(--vds-on-view1)] tracking-wider border-2 border-[var(--vds-bg)] overflow-hidden">
-                      {profile.photoURL && !avatarError ? (
-                        <img
-                          src={profile.photoURL}
-                          alt={`${profile.displayName} 프로필`}
-                          referrerPolicy="no-referrer"
-                          onError={() => setAvatarError(true)}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <span>
-                          {profile.displayName.slice(0, 2).toUpperCase()}
-                        </span>
-                      )}
-                    </div>
+                <div className="w-24 h-24 rounded-full p-[3px] bg-[var(--vds-primary)]">
+                  <div className="w-full h-full rounded-full bg-[var(--vds-surface2)] flex items-center justify-center text-[22px] font-extrabold text-[var(--vds-on-view1)] tracking-wider border-2 border-[var(--vds-bg)] overflow-hidden">
+                    {profile.photoURL && !avatarError ? (
+                      <img
+                        src={profile.photoURL}
+                        alt={`${profile.displayName} 프로필`}
+                        referrerPolicy="no-referrer"
+                        onError={() => setAvatarError(true)}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span>
+                        {profile.displayName.slice(0, 2).toUpperCase()}
+                      </span>
+                    )}
                   </div>
-                )}
+                </div>
               </div>
 
               {/* 이름 */}
