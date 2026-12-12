@@ -165,4 +165,10 @@
     margin: 0;
     padding: 0;
   }
+  button,
+  [role="button"],
+  a {
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
 }

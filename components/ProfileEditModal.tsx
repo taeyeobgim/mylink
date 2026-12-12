@@ -468,12 +468,12 @@ export default function ProfileEditModal({
                   isSaving ||
                   !!validateDisplayName(displayName)
                 }
-                className="min-h-[44px] px-3.5 rounded-[8px] border border-[var(--vds-outline2)] bg-[var(--vds-surface1)] hover:border-[var(--vds-primary)] text-[12px] font-bold text-[var(--vds-on-view1)] inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:opacity-50"
+                className="min-h-[44px] px-3.5 py-2 rounded-[8px] border border-[var(--vds-outline2)] bg-[var(--vds-surface1)] hover:border-[var(--vds-primary)] text-[12px] font-bold text-[var(--vds-on-view1)] inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:opacity-50 break-keep text-center"
               >
                 {nameStatus === 'checking' ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                 ) : (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[var(--vds-primary)]" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[var(--vds-primary)] shrink-0" />
                 )}
                 <span>중복 확인</span>
               </button>
@@ -808,7 +808,7 @@ export default function ProfileEditModal({
           </div>
 
           {/* 액션 버튼 */}
-          <div className="flex items-center justify-between gap-2 pt-3 border-t border-[var(--vds-outline1)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--vds-outline1)]">
             <span className="text-[11px] text-[var(--vds-on-view3)]">
               {!hasChanges ? '변경된 내용이 없습니다' : ''}
             </span>
@@ -817,23 +817,23 @@ export default function ProfileEditModal({
                 type="button"
                 onClick={onClose}
                 disabled={isSaving}
-                className="min-h-[44px] px-4 rounded-[8px] bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] font-medium transition-colors cursor-pointer disabled:opacity-50"
+                className="min-h-[44px] px-4 py-2 rounded-[8px] bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] font-medium transition-colors cursor-pointer disabled:opacity-50 break-keep text-center"
               >
                 취소
               </button>
               <button
                 type="submit"
                 disabled={isSaving || !isNameVerified || !hasChanges}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-5 rounded-[8px] bg-[var(--vds-primary)] hover:bg-[var(--vds-primary-hover)] text-[var(--vds-on-primary)] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-[8px] bg-[var(--vds-primary)] hover:bg-[var(--vds-primary-hover)] text-[var(--vds-on-primary)] font-bold transition-colors cursor-pointer disabled:opacity-50 break-keep text-center"
               >
                 {isSaving ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                     <span>저장 중...</span>
                   </>
                 ) : (
                   <>
-                    <Check className="w-4 h-4" />
+                    <Check className="w-4 h-4 shrink-0" />
                     <span>저장하기</span>
                   </>
                 )}

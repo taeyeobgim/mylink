@@ -528,14 +528,14 @@ export default function PublicProfileClient({
               )}
 
               {/* SNS / 연락처 / 본인 관리 버튼 */}
-              <div className="flex items-center gap-2 mb-5">
+              <div className="flex flex-wrap items-center justify-center gap-2 mb-5">
                 {profile.websiteUrl && (
                   <a
                     href={profile.websiteUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label="웹사이트 / GitHub"
-                    className="min-h-[44px] min-w-[44px] rounded-full bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-center transition-colors"
+                    className="min-h-[44px] min-w-[44px] rounded-full bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-center transition-colors shrink-0"
                     title={profile.websiteUrl}
                   >
                     {profile.websiteUrl.toLowerCase().includes('github.com') ? (
@@ -549,7 +549,7 @@ export default function PublicProfileClient({
                   <a
                     href={`mailto:${profile.email}`}
                     aria-label="Email"
-                    className="min-h-[44px] min-w-[44px] rounded-full bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-center transition-colors"
+                    className="min-h-[44px] min-w-[44px] rounded-full bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-center transition-colors shrink-0"
                     title={`${profile.email}로 이메일 보내기`}
                   >
                     <Mail className="w-4 h-4" />
@@ -560,7 +560,7 @@ export default function PublicProfileClient({
                     type="button"
                     onClick={handleCheerToggle}
                     aria-label={profile.cheerButtonLabel}
-                    className={`min-h-[44px] flex items-center gap-1.5 px-4 rounded-full border text-[13px] font-bold transition-colors cursor-pointer ${
+                    className={`min-h-[44px] max-w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full border text-[13px] font-bold transition-colors cursor-pointer break-keep text-center leading-snug ${
                       isCheered
                         ? 'bg-[var(--vds-primary-container)] border-[var(--vds-primary)] text-[var(--vds-on-view-primary)]'
                         : 'bg-[var(--vds-surface1)] border-[var(--vds-outline1)] text-[var(--vds-on-view1)] hover:border-[var(--vds-outline2)]'
@@ -568,7 +568,7 @@ export default function PublicProfileClient({
                     title={profile.cheerButtonLabel}
                   >
                     <Heart
-                      className={`w-4 h-4 ${isCheered ? 'fill-current' : ''}`}
+                      className={`w-4 h-4 shrink-0 ${isCheered ? 'fill-current' : ''}`}
                     />
                     <span>
                       {profile.cheerButtonLabel} {profile.cheerCount}
@@ -578,9 +578,9 @@ export default function PublicProfileClient({
                 {isOwner && (
                   <Link
                     href="/"
-                    className="min-h-[44px] inline-flex items-center gap-1.5 px-4 rounded-full bg-[var(--vds-primary)] hover:bg-[var(--vds-primary-hover)] text-[var(--vds-on-primary)] text-[13px] font-bold transition-colors"
+                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[var(--vds-primary)] hover:bg-[var(--vds-primary-hover)] text-[var(--vds-on-primary)] text-[13px] font-bold transition-colors break-keep text-center leading-snug"
                   >
-                    <Layers className="w-4 h-4" />
+                    <Layers className="w-4 h-4 shrink-0" />
                     <span>내 링크 관리</span>
                   </Link>
                 )}

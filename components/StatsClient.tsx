@@ -198,17 +198,17 @@ export default function StatsPage() {
           <div className="space-y-5">
             {/* Page Header (PRD S-05) */}
             <header className="flex flex-col gap-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="w-8 h-8 rounded-[8px] bg-[var(--vds-primary-container)] text-[var(--vds-on-view-primary)] border border-[var(--vds-outline1)] flex items-center justify-center shrink-0">
                       <BarChart3 className="w-4 h-4" />
                     </span>
-                    <h1 className="text-[20px] font-extrabold text-[var(--vds-on-view1)] tracking-tight">
+                    <h1 className="text-[20px] font-extrabold text-[var(--vds-on-view1)] tracking-tight break-keep">
                       통계 &amp; 애널리틱스
                     </h1>
                   </div>
-                  <p className="text-[13px] font-normal text-[var(--vds-on-view2)] mt-1.5 leading-[1.4]">
+                  <p className="text-[13px] font-normal text-[var(--vds-on-view2)] mt-1.5 leading-[1.4] break-keep">
                     {userDisplayName}님의 모든 링크 누적 클릭 수와 카테고리별 성과를 확인하세요.
                   </p>
                 </div>
@@ -220,10 +220,10 @@ export default function StatsPage() {
                     disabled={isRefreshingLinks}
                     title="통계 새로고침"
                     aria-label="통계 새로고침"
-                    className="min-h-[44px] min-w-[44px] px-3 rounded-[8px] bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] inline-flex items-center justify-center gap-1.5 text-[12px] font-medium transition-colors cursor-pointer disabled:opacity-50"
+                    className="min-h-[44px] min-w-[44px] px-3 py-2 rounded-[8px] bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] inline-flex items-center justify-center gap-1.5 text-[12px] font-medium transition-colors cursor-pointer disabled:opacity-50 break-keep text-center"
                   >
                     <RefreshCw
-                      className={`w-4 h-4 ${
+                      className={`w-4 h-4 shrink-0 ${
                         isRefreshingLinks ? 'animate-spin text-[var(--vds-primary)]' : ''
                       }`}
                     />
@@ -231,9 +231,9 @@ export default function StatsPage() {
                   </button>
                   <Link
                     href="/"
-                    className="min-h-[44px] px-3.5 rounded-[8px] bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] hover:border-[var(--vds-primary)] text-[12px] font-bold text-[var(--vds-on-view1)] inline-flex items-center gap-1.5 transition-colors"
+                    className="min-h-[44px] px-3.5 py-2 rounded-[8px] bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] hover:border-[var(--vds-primary)] text-[12px] font-bold text-[var(--vds-on-view1)] inline-flex items-center justify-center gap-1.5 transition-colors break-keep text-center leading-snug"
                   >
-                    <Layers className="w-3.5 h-3.5 text-[var(--vds-primary)]" />
+                    <Layers className="w-3.5 h-3.5 text-[var(--vds-primary)] shrink-0" />
                     <span>링크 관리</span>
                   </Link>
                 </div>
@@ -413,9 +413,9 @@ export default function StatsPage() {
                     </div>
                     <Link
                       href="/"
-                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 bg-[var(--vds-primary)] hover:bg-[var(--vds-primary-hover)] text-[var(--vds-on-primary)] rounded-[8px] text-[13px] font-bold transition-colors"
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[var(--vds-primary)] hover:bg-[var(--vds-primary-hover)] text-[var(--vds-on-primary)] rounded-[8px] text-[13px] font-bold transition-colors break-keep text-center leading-snug"
                     >
-                      <Plus className="w-4 h-4" />
+                      <Plus className="w-4 h-4 shrink-0" />
                       <span>링크 등록하러 가기</span>
                     </Link>
                   </section>

@@ -468,10 +468,10 @@ export default function LandingPage({
                 type="button"
                 onClick={onLogin}
                 disabled={isAuthActionLoading}
-                className="min-h-[48px] px-5 bg-[var(--vds-primary)] hover:bg-[var(--vds-primary-hover)] text-[var(--vds-on-primary)] rounded-[10px] text-[14px] font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                className="min-h-[48px] px-5 py-2.5 bg-[var(--vds-primary)] hover:bg-[var(--vds-primary-hover)] text-[var(--vds-on-primary)] rounded-[10px] text-[14px] font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 break-keep text-center leading-snug"
               >
                 {isAuthActionLoading ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                 ) : (
                   <GoogleIcon className="w-4 h-4 bg-white rounded-full p-0.5 shrink-0" />
                 )}
@@ -481,7 +481,7 @@ export default function LandingPage({
 
               <a
                 href="#features"
-                className="min-h-[48px] px-5 bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] hover:border-[var(--vds-primary)] text-[var(--vds-on-view1)] rounded-[10px] text-[14px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                className="min-h-[48px] px-5 py-2.5 bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] hover:border-[var(--vds-primary)] text-[var(--vds-on-view1)] rounded-[10px] text-[14px] font-bold inline-flex items-center justify-center gap-1.5 transition-colors break-keep text-center leading-snug"
               >
                 <span>기능 둘러보기</span>
               </a>
@@ -593,25 +593,25 @@ export default function LandingPage({
                   </p>
 
                   {/* 소셜 아이콘 & 인터랙티브 공감 버튼 */}
-                  <div className="flex items-center justify-center gap-1.5 mt-3">
-                    <span className="w-9 h-9 rounded-full bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] flex items-center justify-center text-[var(--vds-on-view1)]">
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 mt-3">
+                    <span className="w-9 h-9 rounded-full bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] flex items-center justify-center text-[var(--vds-on-view1)] shrink-0">
                       <Globe className="w-3.5 h-3.5" />
                     </span>
-                    <span className="w-9 h-9 rounded-full bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] flex items-center justify-center text-[var(--vds-on-view1)]">
+                    <span className="w-9 h-9 rounded-full bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] flex items-center justify-center text-[var(--vds-on-view1)] shrink-0">
                       <Mail className="w-3.5 h-3.5" />
                     </span>
                     {showCheerWidget && (
                       <button
                         type="button"
                         onClick={handleDemoCheer}
-                        className={`min-h-[36px] px-3 rounded-full border text-[11px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer active:scale-95 ${
+                        className={`min-h-[36px] px-3 py-1.5 rounded-full border text-[11px] font-bold inline-flex items-center justify-center gap-1 transition-all cursor-pointer active:scale-95 break-keep text-center leading-snug ${
                           isDemoCheered
                             ? 'bg-[var(--vds-primary-container)] border-[var(--vds-primary)] text-[var(--vds-on-view-primary)]'
                             : 'bg-[var(--vds-surface1)] border-[var(--vds-outline1)] text-[var(--vds-on-view1)] hover:border-[var(--vds-outline2)]'
                         }`}
                       >
                         <Heart
-                          className={`w-3.5 h-3.5 ${
+                          className={`w-3.5 h-3.5 shrink-0 ${
                             isDemoCheered ? 'fill-current' : ''
                           }`}
                         />
@@ -930,14 +930,14 @@ export default function LandingPage({
                 <button
                   type="button"
                   onClick={() => setShowDDayWidget((prev) => !prev)}
-                  className="w-full min-h-[44px] px-3 rounded-[10px] bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-[10px] bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-between gap-2 transition-colors cursor-pointer break-keep text-left"
                 >
                   <span className="flex items-center gap-2 text-[12px] font-bold text-[var(--vds-on-view1)]">
-                    <Calendar className="w-3.5 h-3.5 text-[var(--vds-primary)]" />
+                    <Calendar className="w-3.5 h-3.5 text-[var(--vds-primary)] shrink-0" />
                     D-Day 뱃지
                   </span>
                   <span
-                    className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center ${
+                    className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
                       showDDayWidget
                         ? 'bg-[var(--vds-primary)] justify-end'
                         : 'bg-[var(--vds-outline2)] justify-start'
@@ -950,14 +950,14 @@ export default function LandingPage({
                 <button
                   type="button"
                   onClick={() => setShowGaugeWidget((prev) => !prev)}
-                  className="w-full min-h-[44px] px-3 rounded-[10px] bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-[10px] bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-between gap-2 transition-colors cursor-pointer break-keep text-left"
                 >
                   <span className="flex items-center gap-2 text-[12px] font-bold text-[var(--vds-on-view1)]">
-                    <Gauge className="w-3.5 h-3.5 text-[var(--vds-primary)]" />
+                    <Gauge className="w-3.5 h-3.5 text-[var(--vds-primary)] shrink-0" />
                     반응형 상태 지수 %
                   </span>
                   <span
-                    className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center ${
+                    className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
                       showGaugeWidget
                         ? 'bg-[var(--vds-primary)] justify-end'
                         : 'bg-[var(--vds-outline2)] justify-start'
@@ -970,14 +970,14 @@ export default function LandingPage({
                 <button
                   type="button"
                   onClick={() => setShowCheerWidget((prev) => !prev)}
-                  className="w-full min-h-[44px] px-3 rounded-[10px] bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-[10px] bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-between gap-2 transition-colors cursor-pointer break-keep text-left"
                 >
                   <span className="flex items-center gap-2 text-[12px] font-bold text-[var(--vds-on-view1)]">
-                    <Heart className="w-3.5 h-3.5 text-[var(--vds-primary)]" />
+                    <Heart className="w-3.5 h-3.5 text-[var(--vds-primary)] shrink-0" />
                     방문자 공감 버튼
                   </span>
                   <span
-                    className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center ${
+                    className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
                       showCheerWidget
                         ? 'bg-[var(--vds-primary)] justify-end'
                         : 'bg-[var(--vds-outline2)] justify-start'
@@ -1114,10 +1114,10 @@ export default function LandingPage({
                 type="button"
                 onClick={onLogin}
                 disabled={isAuthActionLoading}
-                className="min-h-[48px] px-6 bg-[var(--vds-primary)] hover:bg-[var(--vds-primary-hover)] text-[var(--vds-on-primary)] rounded-[10px] text-[14px] font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                className="min-h-[48px] px-6 py-2.5 bg-[var(--vds-primary)] hover:bg-[var(--vds-primary-hover)] text-[var(--vds-on-primary)] rounded-[10px] text-[14px] font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 break-keep text-center leading-snug"
               >
                 {isAuthActionLoading ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                 ) : (
                   <GoogleIcon className="w-4 h-4 bg-white rounded-full p-0.5 shrink-0" />
                 )}
@@ -1127,7 +1127,7 @@ export default function LandingPage({
 
               <Link
                 href="/login"
-                className="min-h-[48px] px-5 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] hover:border-[var(--vds-primary)] text-[var(--vds-on-view1)] rounded-[10px] text-[14px] font-bold inline-flex items-center justify-center transition-colors"
+                className="min-h-[48px] px-5 py-2.5 bg-[var(--vds-surface1)] border border-[var(--vds-outline2)] hover:border-[var(--vds-primary)] text-[var(--vds-on-view1)] rounded-[10px] text-[14px] font-bold inline-flex items-center justify-center transition-colors break-keep text-center leading-snug"
               >
                 로그인 안내 페이지
               </Link>

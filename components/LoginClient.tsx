@@ -124,22 +124,22 @@ export default function LoginGuidePage() {
 
       {/* TopBar */}
       <nav className="w-full border-b border-[var(--vds-outline1)] bg-[var(--vds-bg)] sticky top-0 z-30">
-        <div className="w-full max-w-md mx-auto px-4 h-14 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="w-full max-w-md mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <span className="w-2 h-2 rounded-full bg-[var(--vds-primary)] shrink-0" />
             <span className="text-[15px] font-extrabold tracking-tight text-[var(--vds-on-view1)] whitespace-nowrap">
               MyLink
             </span>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 min-w-0 justify-end">
             <button
               type="button"
               onClick={handleGoogleLogin}
               disabled={isSigningIn || isAuthLoading}
-              className="min-h-[36px] px-2.5 rounded-[8px] border border-[var(--vds-outline2)] bg-[var(--vds-surface1)] text-[12px] font-bold text-[var(--vds-on-view1)] hover:border-[var(--vds-primary)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-50 cursor-pointer"
+              className="min-h-[36px] px-2.5 py-1.5 rounded-[8px] border border-[var(--vds-outline2)] bg-[var(--vds-surface1)] text-[12px] font-bold text-[var(--vds-on-view1)] hover:border-[var(--vds-primary)] inline-flex items-center justify-center gap-1.5 transition-colors break-keep text-center leading-tight disabled:opacity-50 cursor-pointer"
             >
               {isSigningIn ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
               ) : (
                 <GoogleIcon className="w-3.5 h-3.5 shrink-0" />
               )}
@@ -150,7 +150,7 @@ export default function LoginGuidePage() {
               onClick={toggleTheme}
               aria-label="테마 전환"
               title={isDark ? '라이트 모드로 전환' : '다크 모드로 전환'}
-              className="min-h-[36px] min-w-[36px] px-2 rounded-[8px] bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-center transition-colors cursor-pointer"
+              className="min-h-[36px] min-w-[36px] shrink-0 px-2 rounded-[8px] bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-center transition-colors cursor-pointer"
             >
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>

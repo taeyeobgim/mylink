@@ -591,15 +591,15 @@ export default function MyLinkPage() {
                 type="button"
                 onClick={() => openProfileModal('dDay')}
                 title="터치 또는 클릭하여 D-Day 뱃지 수정"
-                className="group inline-flex items-center gap-1.5 px-3 py-1.5 bg-[var(--vds-primary-container)] border border-[var(--vds-outline1)] hover:border-[var(--vds-primary)] rounded-full text-[12px] font-bold text-[var(--vds-on-view-primary)] mb-4 transition-colors cursor-pointer"
+                className="group max-w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-[var(--vds-primary-container)] border border-[var(--vds-outline1)] hover:border-[var(--vds-primary)] rounded-full text-[12px] font-bold text-[var(--vds-on-view-primary)] mb-4 transition-colors cursor-pointer break-keep text-center leading-snug"
               >
-                <Calendar className="w-3.5 h-3.5" />
+                <Calendar className="w-3.5 h-3.5 shrink-0" />
                 <span>
                   {userProfile.dDayLabel}{' '}
                   {formatDDayBadgeText(userProfile.dDayDate)} (
                   {userProfile.dDayDate.replace(/-/g, '.')})
                 </span>
-                <Pencil className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
+                <Pencil className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
               </button>
             )}
 
@@ -756,14 +756,14 @@ export default function MyLinkPage() {
           )}
 
           {/* SNS 및 프로필 액션 바 */}
-          <div className="flex items-center gap-2 mb-5">
+          <div className="flex flex-wrap items-center justify-center gap-2 mb-5">
             {displayProfileWebsite && (
               <a
                 href={displayProfileWebsite}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="웹사이트 / GitHub"
-                className="min-h-[44px] min-w-[44px] rounded-full bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-center transition-colors"
+                className="min-h-[44px] min-w-[44px] rounded-full bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-center transition-colors shrink-0"
                 title={displayProfileWebsite}
               >
                 {displayProfileWebsite.toLowerCase().includes('github.com') ? (
@@ -776,7 +776,7 @@ export default function MyLinkPage() {
             <a
               href={`mailto:${displayProfileEmail}`}
               aria-label="Email"
-              className="min-h-[44px] min-w-[44px] rounded-full bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-center transition-colors"
+              className="min-h-[44px] min-w-[44px] rounded-full bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-center transition-colors shrink-0"
               title={`${displayProfileEmail}로 이메일 보내기`}
             >
               <Mail className="w-4 h-4" />
@@ -788,7 +788,7 @@ export default function MyLinkPage() {
                   type="button"
                   onClick={handleCheerToggle}
                   aria-label={userProfile.cheerButtonLabel}
-                  className={`min-h-[44px] flex items-center gap-1.5 px-4 rounded-full border text-[13px] font-bold transition-colors cursor-pointer ${
+                  className={`min-h-[44px] max-w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full border text-[13px] font-bold transition-colors cursor-pointer break-keep text-center leading-snug ${
                     isCheered
                       ? 'bg-[var(--vds-primary-container)] border-[var(--vds-primary)] text-[var(--vds-on-view-primary)]'
                       : 'bg-[var(--vds-surface1)] border-[var(--vds-outline1)] text-[var(--vds-on-view1)] hover:border-[var(--vds-outline2)]'
@@ -796,7 +796,7 @@ export default function MyLinkPage() {
                   title={userProfile.cheerButtonLabel}
                 >
                   <Heart
-                    className={`w-4 h-4 ${isCheered ? 'fill-current' : ''}`}
+                    className={`w-4 h-4 shrink-0 ${isCheered ? 'fill-current' : ''}`}
                   />
                   <span>
                     {userProfile.cheerButtonLabel} {userProfile.cheerCount}
@@ -813,7 +813,7 @@ export default function MyLinkPage() {
                   <Layers className="w-4 h-4" />
                 </div>
                 <div className="text-left min-w-0">
-                  <p className="text-[12px] text-[var(--vds-on-view2)] font-medium">진열된 링크</p>
+                  <p className="text-[12px] text-[var(--vds-on-view2)] font-medium break-keep">진열된 링크</p>
                   <p className="text-[15px] font-bold text-[var(--vds-on-view1)]">{links.length}개</p>
                 </div>
               </div>
@@ -826,9 +826,9 @@ export default function MyLinkPage() {
                   <TrendingUp className="w-4 h-4" />
                 </div>
                 <div className="text-left min-w-0 flex-1">
-                  <p className="text-[12px] text-[var(--vds-on-view2)] font-medium flex items-center justify-between gap-1">
-                    <span>총 누적 클릭수</span>
-                    <span className="text-[10px] font-bold text-[var(--vds-on-view-primary)]">
+                  <p className="text-[12px] text-[var(--vds-on-view2)] font-medium flex flex-wrap items-center justify-between gap-x-1 gap-y-0.5">
+                    <span className="break-keep">총 누적 클릭수</span>
+                    <span className="text-[10px] font-bold text-[var(--vds-on-view-primary)] shrink-0 whitespace-nowrap">
                       통계 →
                     </span>
                   </p>
@@ -843,17 +843,17 @@ export default function MyLinkPage() {
 
             {/* Firestore 관리 바 & Primary CTA */}
         <section className="w-full mb-4 space-y-2">
-          <div className="bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] rounded-[12px] p-3 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <div className="bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] rounded-[12px] p-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <div className="w-9 h-9 rounded-[8px] bg-[var(--vds-surface1)] border border-[var(--vds-outline1)] flex items-center justify-center shrink-0 text-[var(--vds-on-view-primary)]">
                 <Database className="w-4 h-4" />
               </div>
               <div className="text-left min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[13px] font-bold text-[var(--vds-on-view1)]">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-[13px] font-bold text-[var(--vds-on-view1)] whitespace-nowrap">
                     링크 관리
                   </span>
-                  <span className="text-[11px] px-2 py-0.5 bg-[var(--vds-primary-container)] text-[var(--vds-on-view-primary)] rounded-full font-bold">
+                  <span className="text-[11px] px-2 py-0.5 bg-[var(--vds-primary-container)] text-[var(--vds-on-view-primary)] rounded-full font-bold whitespace-nowrap">
                     최신순
                   </span>
                 </div>
@@ -872,7 +872,7 @@ export default function MyLinkPage() {
                 onClick={() => refetchLinks()}
                 title="목록 새로고침"
                 aria-label="목록 새로고침"
-                className="min-h-[44px] min-w-[44px] bg-[var(--vds-surface1)] hover:border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] border border-[var(--vds-outline1)] flex items-center justify-center transition-colors cursor-pointer"
+                className="min-h-[44px] min-w-[44px] bg-[var(--vds-surface1)] hover:border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] border border-[var(--vds-outline1)] flex items-center justify-center transition-colors cursor-pointer shrink-0"
               >
                 <RefreshCw
                   className={`w-4 h-4 ${
@@ -883,9 +883,9 @@ export default function MyLinkPage() {
               <button
                 type="button"
                 onClick={() => setIsAddModalOpen(true)}
-                className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 bg-[var(--vds-primary)] hover:bg-[var(--vds-primary-hover)] text-[var(--vds-on-primary)] rounded-[8px] text-[13px] font-bold transition-colors shrink-0 cursor-pointer"
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-[var(--vds-primary)] hover:bg-[var(--vds-primary-hover)] text-[var(--vds-on-primary)] rounded-[8px] text-[13px] font-bold transition-colors shrink-0 cursor-pointer break-keep text-center leading-snug"
               >
-                <Plus className="w-4 h-4" />
+                <Plus className="w-4 h-4 shrink-0" />
                 <span>새 링크 추가</span>
               </button>
             </div>
@@ -1003,25 +1003,25 @@ export default function MyLinkPage() {
                   <p className="text-[12px] text-[var(--vds-on-view2)]">
                     새 링크를 추가하여 목록을 채워보세요.
                   </p>
-                  <div className="flex items-center justify-center gap-2 pt-2">
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
                     <button
                       type="button"
                       onClick={() => setIsAddModalOpen(true)}
-                      className="min-h-[44px] inline-flex items-center gap-1.5 px-4 bg-[var(--vds-primary)] hover:bg-[var(--vds-primary-hover)] text-[var(--vds-on-primary)] rounded-[8px] text-[13px] font-bold transition-colors cursor-pointer"
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[var(--vds-primary)] hover:bg-[var(--vds-primary-hover)] text-[var(--vds-on-primary)] rounded-[8px] text-[13px] font-bold transition-colors cursor-pointer break-keep text-center leading-snug"
                     >
-                      <Plus className="w-4 h-4" />
+                      <Plus className="w-4 h-4 shrink-0" />
                       <span>새 링크 추가</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleSeedDummyData}
                       disabled={isSeeding}
-                      className="min-h-[44px] inline-flex items-center gap-1.5 px-4 bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] text-[13px] font-medium transition-colors disabled:opacity-50 cursor-pointer"
+                      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] text-[var(--vds-on-view1)] rounded-[8px] text-[13px] font-medium transition-colors disabled:opacity-50 cursor-pointer break-keep text-center leading-snug"
                     >
                       {isSeeding ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                       ) : (
-                        <Database className="w-4 h-4 text-[var(--vds-primary)]" />
+                        <Database className="w-4 h-4 text-[var(--vds-primary)] shrink-0" />
                       )}
                       <span>샘플 데이터 등록</span>
                     </button>

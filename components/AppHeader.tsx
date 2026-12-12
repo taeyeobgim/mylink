@@ -118,64 +118,50 @@ export default function AppHeader({
 
   return (
     <nav className="w-full border-b border-[var(--vds-outline1)] bg-[var(--vds-bg)] sticky top-0 z-30">
-      <div className={`w-full ${maxWidthClass} mx-auto px-4 h-14 flex items-center justify-between gap-2`}>
-        {/* 좌측 브랜드 + 헤더 내 개인별 페이지 & 통계 이동 */}
-        <div className="flex items-center gap-1.5 min-w-0">
+      <div className={`w-full ${maxWidthClass} mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2`}>
+        {/* 좌측 브랜드 + 헤더 내 개인별 페이지 이동 */}
+        <div className="flex items-center gap-1.5 shrink-0">
           <Link
             href="/"
-            className="flex items-center gap-1.5 min-w-0 shrink-0 hover:opacity-85 transition-opacity"
+            className="flex items-center gap-1.5 shrink-0 hover:opacity-85 transition-opacity"
           >
             <span className="w-2 h-2 rounded-full bg-[var(--vds-primary)] shrink-0" />
-            <span className="text-[15px] font-extrabold tracking-tight text-[var(--vds-on-view1)] whitespace-nowrap">
+            <span className="text-[14px] sm:text-[15px] font-extrabold tracking-tight text-[var(--vds-on-view1)] whitespace-nowrap">
               마이링크
             </span>
           </Link>
 
           {user && !isAuthLoading && (
-            <>
-              <Link
-                href={personalPageHref}
-                title={`내 개인 페이지 (${personalPageHref})로 이동`}
-                className={`min-h-[30px] px-2 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap border ${
-                  isOnPersonalPage
-                    ? 'bg-[var(--vds-primary-container)] border-[var(--vds-primary)] text-[var(--vds-on-view-primary)]'
-                    : 'bg-[var(--vds-surface1)] border-[var(--vds-outline1)] text-[var(--vds-on-view2)] hover:border-[var(--vds-primary)] hover:text-[var(--vds-on-view1)]'
-                }`}
-              >
-                <span className="truncate max-w-[64px]">내 페이지</span>
-                <ArrowUpRight className="w-3 h-3 shrink-0" />
-              </Link>
-              <Link
-                href="/stats"
-                title="링크 통계 페이지로 이동"
-                className={`min-h-[30px] px-2 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap border ${
-                  isStatsPage
-                    ? 'bg-[var(--vds-primary-container)] border-[var(--vds-primary)] text-[var(--vds-on-view-primary)]'
-                    : 'bg-[var(--vds-surface1)] border-[var(--vds-outline1)] text-[var(--vds-on-view2)] hover:border-[var(--vds-primary)] hover:text-[var(--vds-on-view1)]'
-                }`}
-              >
-                <BarChart3 className="w-3 h-3 shrink-0" />
-                <span>통계</span>
-              </Link>
-            </>
+            <Link
+              href={personalPageHref}
+              title={`내 개인 페이지 (${personalPageHref})로 이동`}
+              className={`min-h-[30px] px-2 rounded-full text-[11px] font-bold inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 border ${
+                isOnPersonalPage
+                  ? 'bg-[var(--vds-primary-container)] border-[var(--vds-primary)] text-[var(--vds-on-view-primary)]'
+                  : 'bg-[var(--vds-surface1)] border-[var(--vds-outline1)] text-[var(--vds-on-view2)] hover:border-[var(--vds-primary)] hover:text-[var(--vds-on-view1)]'
+              }`}
+            >
+              <span>내 페이지</span>
+              <ArrowUpRight className="w-3 h-3 shrink-0" />
+            </Link>
           )}
         </div>
 
         {/* 우측 프로필 드롭다운 / 로그인 + 테마 + 공유 */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 flex-1 justify-end">
           {isAuthLoading ? (
-            <div className="min-h-[36px] px-2.5 rounded-[8px] border border-[var(--vds-outline1)] bg-[var(--vds-surface1)] inline-flex items-center justify-center">
+            <div className="min-h-[36px] px-2.5 rounded-[8px] border border-[var(--vds-outline1)] bg-[var(--vds-surface1)] inline-flex items-center justify-center shrink-0">
               <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--vds-on-view3)]" />
             </div>
           ) : user ? (
-            <div className="relative" ref={dropdownRef}>
+            <div className="relative min-w-0" ref={dropdownRef}>
               <button
                 type="button"
                 onClick={() => setIsDropdownOpen((prev) => !prev)}
                 aria-expanded={isDropdownOpen}
                 aria-haspopup="menu"
                 title="프로필 메뉴 열기"
-                className={`min-h-[36px] pl-1.5 pr-2 rounded-[8px] border text-[12px] font-bold text-[var(--vds-on-view1)] inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                className={`max-w-full min-w-0 min-h-[36px] pl-1.5 pr-1.5 sm:pr-2 rounded-[8px] border text-[12px] font-bold text-[var(--vds-on-view1)] inline-flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer ${
                   isDropdownOpen
                     ? 'bg-[var(--vds-surface1)] border-[var(--vds-primary)]'
                     : 'bg-[var(--vds-surface1)] border-[var(--vds-outline2)] hover:border-[var(--vds-primary)]'
@@ -194,7 +180,9 @@ export default function AppHeader({
                     {initialChar}
                   </span>
                 )}
-                <span className="truncate max-w-[72px]">{userDisplayName}</span>
+                <span className="truncate max-w-[68px] sm:max-w-[96px]">
+                  {userDisplayName}
+                </span>
                 <ChevronDown
                   className={`w-3.5 h-3.5 text-[var(--vds-on-view3)] transition-transform shrink-0 ${
                     isDropdownOpen ? 'rotate-180' : ''
@@ -205,7 +193,7 @@ export default function AppHeader({
               {isDropdownOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 mt-2 w-60 rounded-[12px] bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] p-1.5 z-50"
+                  className="absolute right-0 mt-2 w-60 max-w-[calc(100vw-1.5rem)] rounded-[12px] bg-[var(--vds-surface2)] border border-[var(--vds-outline2)] p-1.5 z-50"
                 >
                   {/* 사용자 정보 헤더 */}
                   <div className="px-2.5 py-2 border-b border-[var(--vds-outline1)] mb-1 text-left">
@@ -327,10 +315,10 @@ export default function AppHeader({
                 type="button"
                 onClick={onLogin}
                 disabled={isAuthActionLoading}
-                className="min-h-[36px] px-2.5 rounded-[8px] border border-[var(--vds-outline2)] bg-[var(--vds-surface1)] text-[12px] font-bold text-[var(--vds-on-view1)] hover:border-[var(--vds-primary)] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-50 cursor-pointer"
+                className="min-h-[36px] px-2.5 py-1.5 rounded-[8px] border border-[var(--vds-outline2)] bg-[var(--vds-surface1)] text-[12px] font-bold text-[var(--vds-on-view1)] hover:border-[var(--vds-primary)] inline-flex items-center justify-center gap-1.5 transition-colors break-keep text-center leading-tight disabled:opacity-50 cursor-pointer"
               >
                 {isAuthActionLoading ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                 ) : (
                   <GoogleIcon className="w-3.5 h-3.5 shrink-0" />
                 )}
@@ -344,7 +332,7 @@ export default function AppHeader({
             onClick={onToggleTheme}
             aria-label="테마 전환"
             title={isDark ? '라이트 모드로 전환' : '다크 모드로 전환'}
-            className="min-h-[36px] min-w-[36px] px-2 rounded-[8px] bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-center transition-colors cursor-pointer"
+            className="min-h-[36px] min-w-[36px] shrink-0 px-2 rounded-[8px] bg-[var(--vds-surface1)] text-[var(--vds-on-view1)] border border-[var(--vds-outline1)] hover:border-[var(--vds-outline2)] flex items-center justify-center transition-colors cursor-pointer"
           >
             {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
@@ -355,9 +343,9 @@ export default function AppHeader({
               onClick={onShare}
               aria-label="프로필 공유"
               title="프로필 공유"
-              className="min-h-[36px] px-2.5 rounded-[8px] border border-[var(--vds-outline2)] text-[12px] font-bold text-[var(--vds-on-view1)] hover:bg-[var(--vds-surface1)] inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
+              className="min-h-[36px] min-w-[36px] shrink-0 px-2 sm:px-2.5 rounded-[8px] border border-[var(--vds-outline2)] text-[12px] font-bold text-[var(--vds-on-view1)] hover:bg-[var(--vds-surface1)] inline-flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
             >
-              <Share2 className="w-3.5 h-3.5" />
+              <Share2 className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">공유</span>
             </button>
           )}
